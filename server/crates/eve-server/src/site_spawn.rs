@@ -1026,8 +1026,13 @@ mod tests {
     }
 
     fn world() -> Registry {
+        world_with(dungeon())
+    }
+
+    /// [`world`] with `d` as the fixture dungeon.
+    fn world_with(d: Dungeon) -> Registry {
         let mut table = dungeon_data::Table::fixture();
-        table.dungeons.insert(DUNGEON, dungeon());
+        table.dungeons.insert(DUNGEON, d);
         let mut c = Content::fixture();
         c.insert("dungeon_data", table);
         c.insert("npc_data", npc_table());
@@ -1113,7 +1118,11 @@ mod tests {
 
     /// Instantiated and stepped once at `t0`.
     fn started() -> (Registry, BlueTime) {
-        let mut reg = world();
+        started_on(world())
+    }
+
+    /// [`started`] on another fixture world.
+    fn started_on(mut reg: Registry) -> (Registry, BlueTime) {
         assert!(site::instantiate(&mut reg, &site()));
         let t0 = 1_000 * BLUE_PER_SECOND;
         tick(&mut reg, Instant::now(), t0);
@@ -1434,6 +1443,52 @@ mod tests {
         // The rest wait for the first one's ships.
         assert!(gated.all(|g| g.phase == Phase::Gated));
         assert!(p.completed.is_none());
+    }
+
+    /// With two gated squads in the room, the second stays gated while the
+    /// first one's ships are in space, and comes once they are gone.
+    #[test]
+    fn a_second_gated_squad_waits_for_the_first_ones_ships() {
+        let mut d = dungeon();
+        d.spawns.push(Spawn {
+            trigger_spawn: true,
+            ..spawn_row(2, 72)
+        });
+        let (mut reg, t0) = started_on(world_with(d));
+        let gated_at = |reg: &Registry| -> Vec<usize> {
+            pocket(reg)
+                .groups
+                .iter()
+                .enumerate()
+                .filter(|(_, g)| g.gated)
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let gated = gated_at(&reg);
+        assert_eq!(gated.len(), 2, "two gated squads");
+        let ungated: Vec<i64> = pocket(&reg)
+            .groups
+            .iter()
+            .filter(|g| !g.gated)
+            .flat_map(|g| g.npcs.clone())
+            .collect();
+        for id in ungated {
+            kill(&mut reg, id, t0);
+        }
+        tick(&mut reg, Instant::now(), t0 + CHECK_EVERY);
+        let p = pocket(&reg);
+        let (first, second) = (&p.groups[gated[0]], &p.groups[gated[1]]);
+        assert_eq!(first.phase, Phase::Live);
+        assert!(!first.npcs.is_empty());
+        assert_eq!(second.phase, Phase::Gated, "waits for the first");
+        for id in first.npcs.clone() {
+            kill(&mut reg, id, t0 + CHECK_EVERY);
+        }
+        tick(&mut reg, Instant::now(), t0 + 2 * CHECK_EVERY);
+        let p = pocket(&reg);
+        let second = &p.groups[gated[1]];
+        assert_eq!(second.phase, Phase::Live, "comes once the first is gone");
+        assert!(!second.npcs.is_empty());
     }
 
     #[test]
