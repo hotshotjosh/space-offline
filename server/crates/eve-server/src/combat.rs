@@ -1327,10 +1327,18 @@ fn entity_chance(
 /// `None` when it lacks tracking speed (or it is not above 0), optimal
 /// range or falloff: such a gun cannot be aimed by the turret formula, so
 /// its volley lands whole.
-fn entity_gun_application(get: impl Fn(i64) -> Option<f64>) -> Option<Application> {
+///
+/// `own` is the type's own value, no default applied, and `get` the value
+/// with the attribute's default: `typedata::attribute_in` is `Some` for every
+/// attribute of a loaded type (its default, else 0), so a type that does not
+/// carry an optimal range or falloff is only told apart by `own`.
+fn entity_gun_application(
+    own: impl Fn(i64) -> Option<f64>,
+    get: impl Fn(i64) -> Option<f64>,
+) -> Option<Application> {
     Some(Application {
-        optimal: get(ATTR_OPTIMAL)?,
-        falloff: get(crate::drone_skills::ATTR_FALLOFF)?,
+        optimal: own(ATTR_OPTIMAL)?,
+        falloff: own(crate::drone_skills::ATTR_FALLOFF)?,
         tracking: get(crate::drone_skills::ATTR_TRACKING).filter(|t| *t > 0.0)?,
         sig_resolution: get(crate::drone_skills::ATTR_SIG_RESOLUTION).unwrap_or(0.0),
     })
@@ -1350,8 +1358,9 @@ pub(crate) fn entity_gun_verdict(
     victim: &crate::space_state::Presence,
     at: i64,
 ) -> Option<crate::drone_skills::Verdict> {
+    let own = |attr: i64| crate::typedata::own_attribute_in(w.content(), type_id, attr);
     let get = |attr: i64| crate::typedata::attribute_in(w.content(), type_id, attr);
-    let base = entity_gun_application(get)?;
+    let base = entity_gun_application(own, get)?;
     let factors = crate::ewar::gun_factors(w, shooter.ship_id);
     let chance = entity_chance(base, factors, turret_aim(w, shooter, victim));
     Some(crate::drone_skills::verdict(
@@ -3479,7 +3488,7 @@ pub(crate) mod tests {
         attrs.insert(crate::drone_skills::ATTR_SIG_RESOLUTION, 40.0);
         let get = |attr: i64| attrs.get(&attr).copied();
         assert_eq!(
-            entity_gun_application(get),
+            entity_gun_application(get, get),
             Some(Application {
                 optimal: 10_000.0,
                 falloff: 5_000.0,
@@ -3490,7 +3499,7 @@ pub(crate) mod tests {
         attrs.remove(&crate::drone_skills::ATTR_SIG_RESOLUTION);
         let get = |attr: i64| attrs.get(&attr).copied();
         assert_eq!(
-            entity_gun_application(get),
+            entity_gun_application(get, get),
             Some(Application {
                 optimal: 10_000.0,
                 falloff: 5_000.0,
@@ -3508,10 +3517,10 @@ pub(crate) mod tests {
         attrs.insert(ATTR_OPTIMAL, 10_000.0);
         attrs.insert(crate::drone_skills::ATTR_FALLOFF, 5_000.0);
         let get = |attr: i64| attrs.get(&attr).copied();
-        assert_eq!(entity_gun_application(get), None);
+        assert_eq!(entity_gun_application(get, get), None);
         attrs.insert(crate::drone_skills::ATTR_TRACKING, 0.0);
         let get = |attr: i64| attrs.get(&attr).copied();
-        assert_eq!(entity_gun_application(get), None);
+        assert_eq!(entity_gun_application(get, get), None);
     }
 
     /// A type with no optimal range cannot be aimed: its volley lands whole.
@@ -3521,7 +3530,7 @@ pub(crate) mod tests {
         attrs.insert(crate::drone_skills::ATTR_FALLOFF, 5_000.0);
         attrs.insert(crate::drone_skills::ATTR_TRACKING, 0.04);
         let get = |attr: i64| attrs.get(&attr).copied();
-        assert_eq!(entity_gun_application(get), None);
+        assert_eq!(entity_gun_application(get, get), None);
     }
 
     /// A type with no falloff cannot be aimed: its volley lands whole.
@@ -3531,7 +3540,65 @@ pub(crate) mod tests {
         attrs.insert(ATTR_OPTIMAL, 10_000.0);
         attrs.insert(crate::drone_skills::ATTR_TRACKING, 0.04);
         let get = |attr: i64| attrs.get(&attr).copied();
-        assert_eq!(entity_gun_application(get), None);
+        assert_eq!(entity_gun_application(get, get), None);
+    }
+
+    /// `entity_gun_verdict` reads the gun off the type in the loaded data:
+    /// a rat with all four attributes hits inside its optimal and never past
+    /// the hard cut, the same volley rolls the same, and a type that does not
+    /// carry an optimal range or falloff lands whole, though the loaded data
+    /// reads 0 for an attribute a type leaves out.
+    #[test]
+    fn an_entitys_verdict_reads_its_gun_off_the_loaded_type() {
+        const RAT: i64 = 990_000_101;
+        const RAT_NO_RANGE: i64 = 990_000_102;
+        let rows = format!(
+            "{}type\t{RAT}\t990101\t11\t1\t1\t1000.0\t0.0\t0.0\t30.0\t0\t\t{}=10000.0;{}=5000.0;{}=0.04;{}=40.0\tInvented Rat\n\
+             type\t{RAT_NO_RANGE}\t990101\t11\t1\t1\t1000.0\t0.0\t0.0\t30.0\t0\t\t{}=0.04;{}=40.0\tInvented Rat Without Range\n",
+            crate::typedata::FIXTURE,
+            ATTR_OPTIMAL,
+            crate::drone_skills::ATTR_FALLOFF,
+            crate::drone_skills::ATTR_TRACKING,
+            crate::drone_skills::ATTR_SIG_RESOLUTION,
+            crate::drone_skills::ATTR_TRACKING,
+            crate::drone_skills::ATTR_SIG_RESOLUTION,
+        );
+        let mut content = crate::content::Content::fixture();
+        content.insert(
+            "typedata",
+            crate::typedata::Installed::build(
+                crate::typedata::Table::parse(&rows).expect("rows parse"),
+            ),
+        );
+        let reg = Registry::new(crate::model::SandboxConfig::default())
+            .with_content(std::sync::Arc::new(content));
+        assert_eq!(
+            crate::typedata::attribute_in(reg.content(), RAT_NO_RANGE, ATTR_OPTIMAL),
+            Some(0.0),
+            "the loaded data reads 0 for a missing optimal"
+        );
+        let at = |x: f64| {
+            crate::space_state::Presence::arriving(
+                0,
+                990_000_201,
+                30_990_001,
+                crate::space_state::Motion::arrived([x, 0.0, 0.0], [0.0; 3]),
+            )
+        };
+        let rat = at(0.0);
+        let near = at(5_000.0);
+        let beyond = at(1.0e7);
+        for t in 0..50 {
+            let v = entity_gun_verdict(&reg, &rat, RAT, &near, t).expect("aimed");
+            assert!(v.quality > 0 && v.multiplier > 0.0, "{t}: {v:?}");
+            assert_eq!(entity_gun_verdict(&reg, &rat, RAT, &near, t), Some(v));
+            let miss = entity_gun_verdict(&reg, &rat, RAT, &beyond, t).expect("aimed");
+            assert_eq!((miss.quality, miss.multiplier), (0, 0.0), "{t}");
+            assert_eq!(
+                entity_gun_verdict(&reg, &rat, RAT_NO_RANGE, &beyond, t),
+                None
+            );
+        }
     }
 
     /// REVIEW-FIX2: the world's seed changes which cycles hit.
