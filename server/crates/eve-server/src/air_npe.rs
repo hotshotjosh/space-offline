@@ -745,12 +745,22 @@ pub fn on_ship_boarded(reg: &mut Registry, c: i64, type_id: i64, group_id: i64, 
     deliver(reg, c);
 }
 
-/// On logoff the client's graphs go with the session; so does the run.
+/// On logoff the client's graphs go with the session; so does the run, and
+/// a scripted death still due ([`Runs::forget`]).
 pub fn on_logoff(reg: &mut Registry, c: i64) {
-    let runs = reg.ext_mut::<Runs>();
-    runs.pending.remove(&c);
-    if let Some(mut run) = runs.runs.remove(&c) {
-        run.rt.stop();
+    reg.ext_mut::<Runs>().forget(c);
+}
+
+impl Runs {
+    /// Drop `c`'s run, its pending start and its pending scripted death. A
+    /// death left due would fire on the next tick at whatever `c` left in
+    /// space, though `c` is gone; [`start_run`] drops it the same way.
+    fn forget(&mut self, c: i64) {
+        self.pending.remove(&c);
+        self.kills.remove(&c);
+        if let Some(mut run) = self.runs.remove(&c) {
+            run.rt.stop();
+        }
     }
 }
 
@@ -2354,6 +2364,23 @@ mod tests {
         assert_eq!(a.len(), 4);
         assert!(a.windows(2).all(|w| w[0] != w[1]));
         assert!(!is_npe_site(crate::population::SITE_BASE));
+    }
+
+    /// Logging off forgets a pending start and a scripted death still due,
+    /// so neither fires at a pilot who has gone.
+    #[test]
+    fn logging_off_forgets_a_pending_start_and_a_scripted_death() {
+        let mut runs = Runs::default();
+        let now = crate::game_clock::clock::wall();
+        runs.pending.insert(990_001, now);
+        runs.kills.insert(990_001, now);
+        runs.kills.insert(990_002, now);
+        runs.forget(990_001);
+        assert!(runs.pending.is_empty());
+        assert_eq!(
+            runs.kills.keys().copied().collect::<Vec<_>>(),
+            vec![990_002]
+        );
     }
 
     /// The module's names clash with no core row (the startup refusals).
