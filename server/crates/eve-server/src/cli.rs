@@ -256,9 +256,10 @@ usage: eve-server [options]
   --max-accounts N   with --world-accounts: a human sign-up is refused once
                      the world holds N human accounts (default 500; 0 is
                      unlimited). Listeners with botnames=on are exempt.
-  --image-server ADDR  a portrait image server on ADDR (e.g. 0.0.0.0:26080;
-                     off by default), advertised to every client at login
-                     as its imageserverurl.
+  --image-server ADDR  a portrait image server on ADDR (off by default;
+                     e.g. 127.0.0.1:26080), advertised to every client at
+                     login as its imageserverurl. Plain HTTP with no login:
+                     bind a public address only to serve other hosts.
   --image-url URL    the URL clients are told (default http://ADDR/).
   --portraits DIR    the image server's pictures, <charID>_<size>.jpg
                      (default: portraits/ beside the world file).
