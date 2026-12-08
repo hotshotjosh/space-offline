@@ -2697,14 +2697,6 @@ fn a_call_that_returns_an_object_hands_out_a_usable_reference() {
     handle.join().expect("join");
 }
 
-/// A `Notification` the server sent us, unpacked down the client's own GPCS
-/// chain to `(broadcastID, args)`.
-///
-/// Mirrors what `ObjectCall.NotifyUp` -> `ServiceCall.NotifyUp` ->
-/// `BroadcastStuff.NotifyUp` do in the client, in that order. Doing it here
-/// rather than asserting on bytes is what makes this test say "the client
-/// would have dispatched this event with these arguments" rather than "the
-/// frame looked right".
 /// An item change goes out as `OnItemsChanged([row], change, location)`, as
 /// a live server sends it (`eve_server::notify::ItemChange::to_wire`): the
 /// arguments with the one row taken out of its list, so the assertions below
@@ -2718,6 +2710,14 @@ fn one_row(mut args: Vec<PyValue>) -> Vec<PyValue> {
     args
 }
 
+/// A `Notification` the server sent us, unpacked down the client's own GPCS
+/// chain to `(broadcastID, args)`.
+///
+/// Mirrors what `ObjectCall.NotifyUp` -> `ServiceCall.NotifyUp` ->
+/// `BroadcastStuff.NotifyUp` do in the client, in that order. Doing it here
+/// rather than asserting on bytes is what makes this test say "the client
+/// would have dispatched this event with these arguments" rather than "the
+/// frame looked right".
 fn expect_notification(v: &PyValue) -> (String, Vec<PyValue>) {
     let PyValue::Instance { class, state } = v else {
         panic!("not an instance: {v:?}")
