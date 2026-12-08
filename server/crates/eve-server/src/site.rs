@@ -1136,7 +1136,13 @@ mod tests {
                 },
             ],
             objects: vec![
-                obj(5, 7001, 990_400, [0.0; 3], None),
+                // The one object with a catalogue rotation (`dunRotation`).
+                Object {
+                    yaw: Some(90.0),
+                    pitch: Some(10.0),
+                    roll: Some(-5.0),
+                    ..obj(5, 7001, 990_400, [0.0; 3], None)
+                },
                 obj(5, 7002, ORE_TYPE, [5_000.0, 0.0, 0.0], Some(3_000.0)),
                 obj(5, 7003, ORE_TYPE, [-8_000.0, 1_000.0, 0.0], Some(9_000.0)),
                 obj(5, 7004, 990_401, [0.0, 0.0, 12_000.0], Some(-4.0)),
@@ -1537,6 +1543,27 @@ mod tests {
             );
             assert!(kv.contains(&(KEY_DUN_ID, PyValue::Int(inst.dungeon_id))));
         }
+        // The values are the catalogue row's: its room-relative position, and
+        // its yaw, pitch and roll where it has them.
+        let triple = |v: [f64; 3]| PyValue::Tuple(v.iter().map(|x| PyValue::Real(*x)).collect());
+        for (id, kv) in &extras {
+            let p = inst.objects.iter().find(|p| p.item_id == *id).unwrap();
+            let o = d.objects.iter().find(|o| o.id == p.dun_object_id).unwrap();
+            assert!(kv.contains(&(KEY_DUN_POSITION, triple(o.pos))), "{kv:?}");
+            let rotation = kv.iter().find(|(k, _)| *k == KEY_DUN_ROTATION);
+            match (o.yaw, o.pitch, o.roll) {
+                (Some(y), Some(p), Some(r)) => {
+                    assert_eq!(rotation, Some(&(KEY_DUN_ROTATION, triple([y, p, r]))));
+                }
+                _ => assert_eq!(rotation, None, "no catalogue rotation, none sent"),
+            }
+        }
+        assert!(
+            extras
+                .iter()
+                .any(|(_, kv)| kv.iter().any(|(k, _)| *k == KEY_DUN_ROTATION)),
+            "the fixture's rotated object is placed and carries its rotation"
+        );
         assert!(slim_extras(&reg, &[ALICE_SHIP, 1]).is_empty());
     }
 
