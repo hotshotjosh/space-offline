@@ -984,12 +984,34 @@ mod skill_training_tests {
             field(me, "finishSP"),
             field(&rows[0], "trainingDestinationSP")
         );
+        assert_eq!(field(me, "trainedSP"), field(&rows[0], "trainingStartSP"));
         let total = reg
             .skills
             .get(&id)
             .map(|s| s.total_points())
             .expect("skills");
         assert_eq!(field(me, "skillPoints"), &PyValue::Int(total));
+
+        // Paused (`AbortTraining`), the queue trains nothing: no bar.
+        assert_eq!(call(&mut reg, "AbortTraining", &[], &[]), Ok(PyValue::None));
+        let PyValue::Tuple(sel) = reg.character_selection_data() else {
+            panic!("a tuple")
+        };
+        let PyValue::List(chars) = &sel[2] else {
+            panic!("the character rows")
+        };
+        let me = chars
+            .iter()
+            .find(|r| field(r, "characterID") == &PyValue::Int(id))
+            .expect("this character");
+        for key in [
+            "skillTypeID",
+            "trainingEndTime",
+            "queueEndTime",
+            "trainedSP",
+        ] {
+            assert_eq!(field(me, key), &PyValue::None, "{key} of a paused queue");
+        }
     }
 
     /// Lane clock: at scale N the head trains N times sooner, the row the
