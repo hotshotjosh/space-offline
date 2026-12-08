@@ -114,6 +114,20 @@ class DeriveTest(unittest.TestCase):
         self.assertEqual(len(notes), 21)
         self.assertEqual(notes[-1], "nodegraphs: WARNING and 5 more")
 
+    def test_check_names_each_missing_file_instead_of_raising(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ctx = type("Ctx", (), {"note": lambda self, m: None,
+                                   "path": lambda self, rel: os.path.join(d, rel)})()
+            real = N.gather
+            N.gather = lambda c: (_graphs(), TYPES, ATOMS)
+            try:
+                bad = N.check(ctx)
+            finally:
+                N.gather = real
+        self.assertEqual(len(bad), 4, bad)
+        self.assertTrue(all("missing" in b for b in bad), bad)
+
     def test_no_field_holds_a_separator(self):
         graphs = _graphs()
         graphs[G]["nodes"]["d"]["nodeParameters"]["delay"] = {"value": "a\tb\nc|d=e;f%"}

@@ -208,12 +208,16 @@ def section(ctx):
 
 def check(ctx):
     """The files against a fresh derive. A decode problem warns here as it
-    does in `section`; it is not a check failure."""
+    does in `section`; it is not a check failure. A bundle made before this
+    section has none of its files: each is one failure, not a traceback."""
     content = _content()
     files, problems = _files(ctx)
     warn(ctx, problems)
     bad = []
     for rel, _, want, _ in files:
+        if not os.path.isfile(ctx.path(rel)):
+            bad.append("%s: missing (re-extract the nodegraphs section)" % rel)
+            continue
         got = ["\t".join(r) for r in content.read_rows(ctx.path(rel))]
         if got != want:
             bad.append("%s: differs from a fresh derive (%d vs %d rows)" % (rel, len(got), len(want)))
