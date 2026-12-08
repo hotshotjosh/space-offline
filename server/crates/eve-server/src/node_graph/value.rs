@@ -169,12 +169,20 @@ impl fmt::Display for Value {
 
 // -- ast.literal_eval, the subset node graphs use ------------------------------
 
+/// The deepest list or tuple nesting [`literal_eval`] reads. Deeper text is
+/// refused (read as the raw string), so a string a client sent cannot run
+/// the recursive parser off its thread's stack. Our guard, not the client's
+/// limit: the graphs' own literals are flat lists.
+pub const MAX_NEST: usize = 64;
+
 /// `ast.literal_eval(text)`: ints, floats, quoted strings, True/False/None
-/// and lists or tuples of those. `None` where Python raises.
+/// and lists or tuples of those. `None` where Python raises, and for nesting
+/// past [`MAX_NEST`].
 pub fn literal_eval(text: &str) -> Option<Value> {
     let mut p = Lit {
         s: text.trim().as_bytes(),
         i: 0,
+        depth: 0,
     };
     let v = p.value().ok()?;
     p.ws();
@@ -184,6 +192,7 @@ pub fn literal_eval(text: &str) -> Option<Value> {
 struct Lit<'a> {
     s: &'a [u8],
     i: usize,
+    depth: usize,
 }
 
 impl Lit<'_> {
@@ -218,12 +227,17 @@ impl Lit<'_> {
     }
 
     fn list(&mut self, close: u8) -> Result<Value, ()> {
+        if self.depth >= MAX_NEST {
+            return Err(());
+        }
+        self.depth += 1;
         self.i += 1;
         let mut items = Vec::new();
         loop {
             self.ws();
             if self.s.get(self.i) == Some(&close) {
                 self.i += 1;
+                self.depth -= 1;
                 return Ok(Value::List(items));
             }
             items.push(self.value()?);
@@ -425,6 +439,23 @@ mod tests {
             Some(Value::List(vec![Value::Int(67)]))
         );
         assert!(literal_eval("1.3.01_some_task").is_none());
+    }
+
+    /// Nesting past [`MAX_NEST`] is refused, not recursed into: a deep string
+    /// stays a string wherever it is compared or written.
+    #[test]
+    fn literal_eval_refuses_nesting_past_the_cap() {
+        let nest = |n: usize| format!("{}1{}", "[".repeat(n), "]".repeat(n));
+        let mut want = Value::Int(1);
+        for _ in 0..MAX_NEST {
+            want = Value::List(vec![want]);
+        }
+        assert_eq!(literal_eval(&nest(MAX_NEST)), Some(want));
+        assert_eq!(literal_eval(&nest(MAX_NEST + 1)), None);
+        let deep = "[".repeat(1_000_000);
+        assert_eq!(literal_eval(&deep), None);
+        let s = Value::Str(nest(100_000));
+        assert_eq!(eval_or_keep(&s), s);
     }
 
     #[test]
