@@ -2273,8 +2273,10 @@ mod tests {
     #[test]
     fn a_scripted_death_tells_the_pilot_ship_or_pod() {
         const ALICE: i64 = 1_000_001;
+        // An invented hull type (`schema.md` §1.1): anything but the capsule.
+        const HULL: i64 = 990_000_001;
         for (hull, name) in [
-            (587, "OnShipDeath"),
+            (HULL, "OnShipDeath"),
             (crate::service::TYPE_CAPSULE, "OnPodDeath"),
         ] {
             let mut reg = Registry::new(crate::model::SandboxConfig {
