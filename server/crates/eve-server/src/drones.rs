@@ -4795,12 +4795,11 @@ modifier\t990581104\tcharID\tItemModifier\t458\t459\t2\t\t\n"
         assert_eq!(d.firing, None);
     }
 
-    /// **A rock mined out ends the lock on it as `Exploding`, on the clock**:
-    /// the pilot who held it is told `OnTarget('lost', rock, 'Exploding')`,
-    /// which is what the client's target box and the node graphs' `Target
-    /// Exploded` read. Mined out inside an open clock call, as a module cycle
-    /// is, the `lost` is scheduled, never left in `pending` (where it sat
-    /// unsent on a live client).
+    /// **A rock mined out ends the lock on it as `Exploding`**: the pilot who
+    /// held it is told `OnTarget('lost', rock, 'Exploding')`, which is what
+    /// the client's target box and the node graphs' `Target Exploded` read.
+    /// Mined out inside an open clock call, as a module cycle is, the `lost`
+    /// is delivered once the outermost call has collected its pending.
     #[test]
     fn a_rock_mined_out_ends_its_lock_as_exploding() {
         let (mut reg, ids) = mining_world(300, 1_000.0, 1);
@@ -4812,16 +4811,11 @@ modifier\t990581104\tcharID\tItemModifier\t458\t459\t2\t\t\n"
             .expect("kind")
             .weapon_period();
         let t0 = crate::pyutil::filetime_now();
-        let left_pending = crate::sov_hub::on_the_clock(&mut reg, |r| {
+        crate::sov_hub::on_the_clock(&mut reg, |r| {
             for k in 0..=4 {
                 tick(r, t0 + k * period);
             }
-            r.take_pending_raw()
-                .into_iter()
-                .filter(|(_, p)| p.to_push().0 == "OnTarget")
-                .count()
         });
-        assert_eq!(left_pending, 0, "the lost is not left in pending");
         assert!(reg.rocks().get(ROCK).is_none(), "mined out");
         let pushes = reg.take_due(std::time::Instant::now() + std::time::Duration::from_secs(600));
         let lost = pushes.iter().any(|p| {

@@ -493,7 +493,11 @@ impl Push for InvalidateLocations {
 /// `tacticalNavigationService` turns them into `OnClientEvent_DockingStarted`
 /// and `OnClientEvent_DockingFinished` **[V]**, which the node graphs'
 /// `Docking Accepted` (83) and `Docking Completed` (223) hear -- the AIR
-/// tutorial's task 2.1.06 waits on them.
+/// tutorial's task 2.1.06 waits on them. **[A]** the order against the
+/// session change does not matter: the dock is immediate here, so both
+/// notices go out before the dock's session change, while on Tranquility the
+/// finish came after it. Falsified by a client that drops a finish heard
+/// before its session change (task 2.1.06 would then not complete).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Docking {
     pub to: i64,
