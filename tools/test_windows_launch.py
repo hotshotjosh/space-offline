@@ -101,54 +101,6 @@ def quiet(fn, *a, **kw):
     return rc, out.getvalue(), err.getvalue()
 
 
-class FolderName(unittest.TestCase):
-    def test_the_folder_name_is_the_clients_rule(self) -> None:
-        # [V utillib.GetClientUniqueFolderName]; both names seen on real machines
-        self.assertEqual(wl.settings_folder_name(r"E:\dl\eve-emu\client-tq\EVE\tq-offline"),
-                         "e_dl_eve-emu_client-tq_eve_tq-offline_127.0.0.1")
-        self.assertEqual(wl.settings_folder_name(r"C:\Fenris Creations\EVE\tq-offline"),
-                         "c_fenris_creations_eve_tq-offline_127.0.0.1")
-
-    def test_the_server_part_follows_the_server(self) -> None:
-        self.assertTrue(wl.settings_folder_name(r"C:\EVE\tq", "Tranquility").endswith("_tranquility"))
-        self.assertTrue(wl.settings_folder_name(r"C:\EVE\tq", "x.servers.eveonline.com").endswith("_x"))
-
-
-class PrefsTargets(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        patcher = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
-        patcher.start()
-        self.addCleanup(patcher.stop)  # LOCALAPPDATA is restored after each test
-        self.base = os.path.join(self.tmp.name, "CCP", "EVE")
-        self.root = r"C:\Fenris Creations\EVE\tq-offline"
-
-    def touch(self, *parts: str) -> str:
-        p = os.path.join(self.base, *parts)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        open(p, "wb").close()
-        return p
-
-    def test_before_the_first_launch_the_target_is_the_servers_folder(self) -> None:
-        self.assertEqual(wl.prefs_targets(self.root), [os.path.join(
-            self.base, "c_fenris_creations_eve_tq-offline_127.0.0.1", "settings", "prefs.ini")])
-
-    def test_every_folder_of_the_install_is_found_and_no_other(self) -> None:
-        mine = self.touch("c_fenris_creations_eve_tq-offline_127.0.0.1", "settings", "prefs.ini")
-        other = self.touch("c_fenris_creations_eve_tq-offline_10.0.0.5", "settings_default", "prefs.ini")
-        self.touch("c_fenris_creations_eve_tq_tranquility", "settings", "prefs.ini")  # the live install
-        self.touch("c_fenris_creations_eve_tq-offline2_127.0.0.1", "settings", "prefs.ini")  # another copy
-        got = wl.prefs_targets(self.root)
-        self.assertEqual(sorted(got), sorted([mine, other]))  # the server's own is not listed twice
-
-    def test_the_servers_folder_is_added_when_only_another_server_has_one(self) -> None:
-        other = self.touch("c_fenris_creations_eve_tq-offline_10.0.0.5", "settings", "prefs.ini")
-        got = wl.prefs_targets(self.root)
-        self.assertEqual(got[0], other)
-        self.assertTrue(got[1].endswith(os.path.join("_127.0.0.1", "settings", "prefs.ini")))
-
-
 class CommonIni(unittest.TestCase):
     def write(self, d: str, text: bytes) -> None:
         with open(os.path.join(d, "common.ini"), "wb") as fh:
@@ -247,7 +199,9 @@ class Launch(unittest.TestCase):
         self.assertEqual(env_call[env_call.index("--server") + 1], "127.0.0.1")
         self.assertNotIn("me:pw", " ".join(env_call))  # the password is not passed to --check-args
         self.assertEqual(apply[apply.index("--tier") + 1], "P")
-        self.assertIn("--prefs", apply)
+        for step in (apply, verify):  # the patcher finds the folder a /server:127.0.0.1 client reads
+            self.assertEqual(step[step.index("--server") + 1], "127.0.0.1")
+        self.assertNotIn("--prefs", apply)  # no folder rule of our own
         self.assertIn("--no-resfiles", verify)
         (argv, kw), = rec.launched
         self.assertEqual(kw["cwd"], root)
@@ -272,7 +226,8 @@ class Launch(unittest.TestCase):
         self.assertEqual(rec.launched, [])
         self.assertNotIn("secret", out)
         self.assertIn("/ssoToken=me:****", out)
-        self.assertIn("(apply creates it)", out)
+        self.assertIn("apply --client", out)
+        self.assertIn("--server 127.0.0.1", out)
 
 
 class RealLaunchLayer(unittest.TestCase):

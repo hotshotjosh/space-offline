@@ -5,9 +5,9 @@ through Proton. This page is another shape: **one Windows PC**. The server runs
 in WSL2, and the **native Windows client** talks to it over `127.0.0.1`. It is
 what the README's "a similar setup on Windows is wanted" asks for.
 
-What it gives you: sign-up and login, undock, in-game chat, and the AIR
-new-player experience from character creation through scene 2.4. Those were
-verified on build 3707965 (V24.02). A fresh-PC run took sign-up, the station,
+What it gives you: sign-up and login, undock, and in-game chat, verified on
+build 3707965 (V24.02). The AIR new-player experience is not on main: it
+needs #313 and a server started with `--air-npe`. A fresh-PC run took sign-up, the station,
 undock and chat on a later build of the same line (see the last section).
 What it does **not** give you is a network jail. The Linux path has one; a
 native Windows client has no namespace to put it in. Read
@@ -127,9 +127,9 @@ the server drops the connection right after the handshake. The patcher is
 PowerShell:
 
 ```powershell
-py -3 -I tools\eve_patch.py plan   --client "C:\Fenris Creations\EVE\tq-offline"   # dry run
-py -3 -I tools\eve_patch.py apply  --client "C:\Fenris Creations\EVE\tq-offline"
-py -3 -I tools\eve_patch.py verify --client "C:\Fenris Creations\EVE\tq-offline"
+py -3 -I tools\eve_patch.py plan   --client "C:\Fenris Creations\EVE\tq-offline" --server 127.0.0.1   # dry run
+py -3 -I tools\eve_patch.py apply  --client "C:\Fenris Creations\EVE\tq-offline" --server 127.0.0.1
+py -3 -I tools\eve_patch.py verify --client "C:\Fenris Creations\EVE\tq-offline" --server 127.0.0.1
 ```
 
 `apply` does three things:
@@ -155,18 +155,10 @@ the folders on two PCs match it]. For the default path and this server:
 %LOCALAPPDATA%\CCP\EVE\c_fenris_creations_eve_tq-offline_127.0.0.1\settings\prefs.ini
 ```
 
-The patcher finds the install's folders as `<folder>_*\settings*\prefs.ini`.
-The client writes its folder on its first launch, so before that there is
-nothing to find. `apply` then creates `<folder>_tranquility`, the name the
-Linux path uses, and a client launched with `/server:127.0.0.1` never reads
-it. The launcher in step 6 hands the patcher the right folder before every
-launch, so you need do nothing more. If you launch by hand instead, pass that
-path to `apply` with `--prefs`:
-
-```powershell
-py -3 -I tools\eve_patch.py apply --client "C:\Fenris Creations\EVE\tq-offline" `
-  --prefs "$env:LOCALAPPDATA\CCP\EVE\c_fenris_creations_eve_tq-offline_127.0.0.1\settings\prefs.ini"
-```
+With `--server 127.0.0.1` the patcher picks that folder, or creates it before
+the client's first launch, and `verify` fails if it is missing ([patcher.md](patcher.md),
+`--server`). The launcher in step 6 passes the same `--server` before every
+launch.
 
 **The hand route, `common.ini`** (optional; [V] on builds 3707965 and
 3724492, see the last section). Before the patcher was public, this page put
@@ -249,13 +241,17 @@ It writes no client file itself. Everything goes through the patcher:
    it must never get (`/tools`, `/py`, `/refreshToken`, `/enableTelemetry`,
    `/thinclient`). The launcher checks its own arguments against that last
    list. The Linux launch reads the same layer.
-2. `eve_patch.py apply --tier P` sets the `prefs.ini` keys, in every folder of
-   this install and in the one the client uses for this server.
-3. `eve_patch.py verify --no-resfiles` must pass. An unpatched copy is not
-   launched.
+2. `eve_patch.py apply --server S --tier P` sets the `prefs.ini` keys in the
+   folder the client uses for that server (creating it before the first launch).
+3. `eve_patch.py verify --server S --no-resfiles` must pass. An unpatched copy
+   is not launched.
 4. It runs `bin64\exefile.exe /server:S /port:N /ssoToken=<user>:<password>`
    with the layer's arguments, its environment, and the working directory at
    the install root, so `..\ResFiles` resolves.
+
+   The password is on the client's command line, so other programs running
+   as you on this PC can read it (Task Manager's command-line column, for
+   one). Use a password for this server that you use nowhere else.
 
 A step that fails stops the launch with the patcher's exit code. `--dry-run`
 asks for the launch layer and prints what it would run, with the password
@@ -270,7 +266,7 @@ setup shows up before launch day.
 | `--server HOST` | server address (default `127.0.0.1`; also names the prefs folder) |
 | `--port N` | server port (default `26000`) |
 | `--gateway host:port` | `EVE_PUBLIC_GATEWAY_ADDRESS` (default `<server>:8443`, from the launch layer) |
-| `--prefs PATH` | a `prefs.ini` for the patcher, instead of the ones found (repeatable) |
+| `--prefs PATH` | an extra `prefs.ini` for the patcher (repeatable); the server's own is found by `--server` |
 | `--tier T` | the tiers `verify` checks (default the patcher's, `A,P,B,C`) |
 | `--allow-real` | allow an install named `tq`, the one you play on |
 | `--dry-run` | write nothing, launch nothing, print what would run |
@@ -295,7 +291,7 @@ the goals, achievements and licence calls go nowhere
 | Symptom | Fix |
 |---|---|
 | "The connection to the server was closed" right after login | the copy is not patched; run step 4 |
-| "Could not connect to the chat server at 127.0.0.1:5222" | the client's `prefs.ini` lacks `chatserver_disable_tls=1`; the server log says so. Launch with the launcher, or `apply --prefs` the folder from step 4 |
+| "Could not connect to the chat server at 127.0.0.1:5222" | the client's `prefs.ini` lacks `chatserver_disable_tls=1`; the server log says so. Launch with the launcher, or run step 4's `apply --server 127.0.0.1` |
 | `no manifest for build N` | the install's build has no patcher manifest; see step 1 |
 | `looks like the install you play on` | `--root` names `tq`; launch the copy |
 
@@ -377,10 +373,10 @@ Default Window Positions**. A longer display-sleep timeout
 ## What is verified, and what is not
 
 **Build 3707965 (V24.02), on the PC this guide was written on:** sign-up and
-login, undock, in-game chat, and the AIR new-player experience through scene
-2.4, with the server in WSL2 and the native client over loopback. That run
-used the `common.ini` route. The rest of act 2 needs the AIR NPE work still in
-progress (#205).
+login, undock and in-game chat, with the server in WSL2 and the native client
+over loopback. That run used the `common.ini` route. The same run also played
+the AIR new-player experience through scene 2.4 on the work that is now
+#313 (behind `--air-npe`); it is not on main.
 
 **A fresh-PC run, 19 to 23 Nov 2026:** a Windows 11 Home laptop (16 GB) with
 no WSL, git, Docker or EVE install, following this guide's earlier version.
@@ -396,8 +392,9 @@ launcher, which then wrote the chat line into the right folder.
 `\\wsl.localhost`. `status` found the client's own folder
 (`<folder>_127.0.0.1\settings\prefs.ini`). On a scratch copy of the patched
 files, `apply`, `verify` and `revert` all passed, and `apply` took 3.4 s. On a
-copy the client had never run, `plan` would create `<folder>_tranquility`,
-which is why the launcher passes the folder itself. On the same scratch copy,
+copy the client had never run, `plan` would then create `<folder>_tranquility`;
+the patcher's `--server` (now passed by step 4 and the launcher) picks the
+right folder instead. On the same scratch copy,
 with only the final launch stubbed out, the launcher ran `launch-env`, created
 `<folder>_127.0.0.1\settings\prefs.ini` through `apply --tier P`, passed
 `verify`, and built the command and environment step 6 lists. Its tests pass

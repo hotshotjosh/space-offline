@@ -53,9 +53,7 @@ if __name__ == "__main__":
     _sys.path.append(_sys.path.pop(0))
 
 import argparse
-import glob
 import json
-import ntpath
 import os
 import re
 import subprocess
@@ -88,63 +86,6 @@ def is_live_install(root: str) -> bool:
     keeps up to date (eve_patch.py refuses it for the same reason)."""
     parts = [p for p in re.split(r"[\\/]+", root) if p]
     return bool(parts) and parts[-1].lower() == "tq"
-
-
-def install_folder_name(root: str) -> str:
-    r"""The install part of the client's per-install, per-server folder under
-    `%LOCALAPPDATA%\CCP\EVE`, the way the client builds it
-    [V utillib.GetClientUniqueFolderName, build 3724492]: the install path,
-    normalised and lower-cased, with `/`, `\` and spaces turned into `_` and
-    `:` dropped. `C:\Fenris Creations\EVE\tq-offline` gives
-    `c_fenris_creations_eve_tq-offline`.
-    """
-    path = ntpath.normpath(root).lower()
-    for sep in ("/", "\\", " "):
-        path = path.replace(sep, "_")
-    return path.replace(":", "")
-
-
-def server_folder_part(server: str) -> str:
-    """The server part of that folder: the name lower-cased, spaces turned into
-    `_`; a `*.servers.eveonline.com` name keeps only its first label."""
-    name = server.lower().replace(" ", "_")
-    if name.endswith(".servers.eveonline.com"):
-        name = name.split(".")[0]
-    return name
-
-
-def settings_folder_name(root: str, server: str = "127.0.0.1") -> str:
-    r"""The whole folder name: `C:\Fenris Creations\EVE\tq-offline` against
-    127.0.0.1 gives `c_fenris_creations_eve_tq-offline_127.0.0.1`."""
-    return install_folder_name(root) + "_" + server_folder_part(server)
-
-
-def ccp_eve_dir() -> str:
-    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
-    return os.path.join(local, "CCP", "EVE")
-
-
-def _abs_root(root: str) -> str:
-    return os.path.abspath(root) if os.name == "nt" else root
-
-
-def prefs_targets(root: str, server: str = "127.0.0.1") -> list[str]:
-    r"""The prefs.ini files the patcher is given before a launch.
-
-    Every `<folder>_*\settings*\prefs.ini` of this install, as eve_patch.py
-    and run-client.sh find them, then the file the client reads for this
-    server (`<folder>_<server>\settings\prefs.ini`) if it is not among them.
-    That last one does not exist before the first launch; the patcher creates
-    it with its keys.
-    """
-    base = ccp_eve_dir()
-    folder = install_folder_name(_abs_root(root))
-    pattern = os.path.join(base, glob.escape(folder) + "_*", "settings*", "prefs.ini")
-    found = sorted(glob.glob(pattern))
-    want = os.path.join(base, folder + "_" + server_folder_part(server), "settings", "prefs.ini")
-    if os.path.normcase(want) not in {os.path.normcase(p) for p in found}:
-        found.append(want)
-    return found
 
 
 def mask_token(token: str) -> str:
@@ -240,10 +181,10 @@ def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Launch the Windows EVE client against space-offline.")
     ap.add_argument("--root", required=True, help=r"the offline client install root (holds bin64\exefile.exe)")
     ap.add_argument("--token", required=True, help="ssoToken as user:password (a signup=on listener makes the account)")
-    ap.add_argument("--server", default="127.0.0.1", help="server address (default %(default)s; also names the prefs folder)")
+    ap.add_argument("--server", default="127.0.0.1", help="server address (default %(default)s; the patcher's --server too)")
     ap.add_argument("--port", type=int, default=26000, help="server port (default %(default)s)")
     ap.add_argument("--gateway", help="EVE_PUBLIC_GATEWAY_ADDRESS (default: the launch layer's, <server>:8443)")
-    ap.add_argument("--prefs", action="append", help="a prefs.ini path for the patcher (repeatable; default: found from --root)")
+    ap.add_argument("--prefs", action="append", help="an extra prefs.ini path for the patcher (repeatable; the server's own is found by --server)")
     ap.add_argument("--tier", help="tiers verify checks (default: the patcher's)")
     ap.add_argument("--allow-real", action="store_true", help="allow an install named tq (the one you play on)")
     ap.add_argument("--dry-run", action="store_true", help="write nothing, launch nothing; print what would run")
@@ -273,12 +214,15 @@ def main(argv: list[str] | None = None, run=subprocess.run, popen=subprocess.Pop
         return e.code
 
     cmd, env = build_command(root, args.server, args.port, args.token, block, args.gateway)
-    prefs = args.prefs or prefs_targets(root, args.server)
+    # The patcher picks (or creates) prefs.ini in the folder a /server:S
+    # client reads, and verify fails when it is missing (eve_patch.py
+    # --server, patcher.md); an explicit --prefs is passed on as well.
+    prefs = args.prefs or []
     prefs_args = [x for p in prefs for x in ("--prefs", p)]
-    apply_cmd = patcher_argv("apply", root, "--tier", "P", "--no-resfiles", *prefs_args)
+    apply_cmd = patcher_argv("apply", root, "--server", args.server, "--tier", "P", "--no-resfiles", *prefs_args)
     if args.allow_real:
         apply_cmd.append("--allow-real")
-    verify_cmd = patcher_argv("verify", root, "--no-resfiles", *prefs_args)
+    verify_cmd = patcher_argv("verify", root, "--server", args.server, "--no-resfiles", *prefs_args)
     if args.tier:
         verify_cmd += ["--tier", args.tier]
 
@@ -290,7 +234,7 @@ def main(argv: list[str] | None = None, run=subprocess.run, popen=subprocess.Pop
         for k in ENV_ALLOWED:
             print("env %s=%s" % (k, env.get(k, "(unset)")))
         for p in prefs:
-            print("prefs.ini:", p, "" if os.path.exists(p) else "(apply creates it)")
+            print("prefs.ini:", p)
         return 0
 
     for step in (apply_cmd, verify_cmd):
