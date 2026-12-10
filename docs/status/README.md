@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 372) · **95% built** (355 of 372) · 1 parked, not counted.
+**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 

@@ -819,8 +819,15 @@ pub fn slim_extras(w: &Registry, ids: &[i64]) -> SlimExtras {
 }
 
 /// The slim keys a live server puts on every dungeon object **[V-TQ]** (the
-/// AIR void pocket's `SetState`): the dungeon, the object's catalogue
-/// position (room-relative) and, when the catalogue has one, its rotation.
+/// AIR void pocket's `SetState`, dungeon 10461 room 29474, recorded on client
+/// build 3707965 on Tranquility, 2026-11-17): the dungeon, the object's
+/// catalogue position (room-relative) and, when the catalogue has one, its
+/// rotation. In that recording every static object's ball sits at one room
+/// origin plus its `dunPosition` turned about the vertical by the room's
+/// yaw, 56.28 degrees for every one of them, so the ball already carries the
+/// placement and `dunPosition` is the unturned catalogue value beside it. Our
+/// room anchor plus catalogue position is that shape with a yaw of 0, and the
+/// pocket drew correctly with it, so the offset does not count twice **[V-TQ]**.
 /// The client draws scenery from them: `BackgroundObject.LoadModel` sets the
 /// model's translation from `dunPosition`, `SpaceObject.SetStaticRotation`
 /// reads `dunRotation`, and `LoadDungeonAssetManipulations` looks the object
