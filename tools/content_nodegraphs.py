@@ -110,6 +110,16 @@ def derive(graphs, nodetypes, atoms):
     tname = {k: v.get("name") for k, v in nodetypes.items()}
     aname = {k: v.get("name") for k, v in atoms.items()}
     g_lines, n_lines, problems = [], [], []
+    # The server keys types and atoms by name (`Library::parse`), so a second
+    # row with the same name would silently replace the first there.
+    for what, names in (("node type", tname), ("atom", aname)):
+        by_name = {}
+        for k in sorted(names):
+            by_name.setdefault(names[k], []).append(k)
+        for name, ids in sorted(by_name.items(), key=lambda kv: str(kv[0])):
+            if len(ids) > 1:
+                problems.append("%s name %r on ids %s: the server keeps the last" % (
+                    what, name, ",".join(str(i) for i in ids)))
     for gid in sorted(graphs):
         g = graphs[gid]
         parent = g.get("parentGraph")

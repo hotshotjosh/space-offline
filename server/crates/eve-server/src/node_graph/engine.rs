@@ -107,6 +107,13 @@ struct Timer {
 /// Runaway guard: a graph that loops on itself stops here, not the server.
 const MAX_STEPS: usize = 100_000;
 
+/// How many nodes one synchronous flow may start before it is dropped:
+/// `out` -> `start_node` -> `out` recurses on the thread's stack, and
+/// [`MAX_STEPS`] counts only queued jobs, so a cycle of pass-through nodes or
+/// a very long chain would overflow the stack. **[A]** 256, far above the
+/// tutorial's longest chain; falsified by a bundle graph that logs the drop.
+const MAX_FLOW_DEPTH: usize = 256;
+
 pub struct Runtime {
     lib: Arc<Library>,
     pub character_id: i64,
@@ -131,6 +138,12 @@ pub struct Runtime {
     /// object id) -> item id`, kept by the server for the dungeons it
     /// spawned for this run.
     pub dungeon_objects: HashMap<(i64, i64), i64>,
+    /// How deep the current synchronous flow is ([`MAX_FLOW_DEPTH`]).
+    flow_depth: usize,
+    /// `get_node_values` answers for one top-level parameter read
+    /// ([`Runtime::vars`] at depth 0): a node wired to twice in a diamond is
+    /// evaluated once, not once per path.
+    memo: HashMap<(u64, usize), Kw>,
     /// What [`Runtime::state`] hands a node of an instance already stopped:
     /// written to and thrown away, so a node that stops its own graph and
     /// then touches its state does not take the server down.
@@ -165,13 +178,16 @@ impl Runtime {
             queue: VecDeque::new(),
             timers: Vec::new(),
             now,
-            rng: seed ^ 0x9E37_79B9_7F4A_7C15 ^ (character_id as u64).rotate_left(17),
+            // `| 1`: xorshift stays at 0 from a zero state.
+            rng: (seed ^ 0x9E37_79B9_7F4A_7C15 ^ (character_id as u64).rotate_left(17)) | 1,
             checkpoints,
             effects: Vec::new(),
             log: Vec::new(),
             parked: BTreeMap::new(),
             next_ticket: 1,
             dungeon_objects: HashMap::new(),
+            flow_depth: 0,
+            memo: HashMap::new(),
             scratch: NState::default(),
         };
         let root = rt.new_inst(graph, None, None, None);
@@ -563,22 +579,33 @@ impl Runtime {
                 Param::Wire { node, param } => wires.push((k.clone(), *node, param.clone())),
             }
         }
-        let mut seen: HashMap<usize, Kw> = HashMap::new();
+        if depth == 0 {
+            self.memo.clear();
+        }
         for (k, from, param) in wires {
             if depth > 32 {
                 out.insert(k, Value::None);
                 continue;
             }
-            seen.entry(from).or_insert_with(|| {
-                self.values(
-                    Sub {
-                        inst: at.inst,
-                        node: from,
-                    },
-                    depth + 1,
-                )
-            });
-            out.insert(k, seen[&from].get(&param).cloned().unwrap_or(Value::None));
+            let key = (at.inst, from);
+            let got = match self.memo.get(&key) {
+                Some(v) => v.clone(),
+                None => {
+                    let v = self.values(
+                        Sub {
+                            inst: at.inst,
+                            node: from,
+                        },
+                        depth + 1,
+                    );
+                    self.memo.insert(key, v.clone());
+                    v
+                }
+            };
+            out.insert(k, got.get(&param).cloned().unwrap_or(Value::None));
+        }
+        if depth == 0 {
+            self.memo.clear();
         }
         out
     }
@@ -661,7 +688,22 @@ impl Runtime {
     // -- node types -------------------------------------------------------------
 
     /// `Node.start` for every type. Validation nodes answer Some(valid).
+    /// A flow nested past [`MAX_FLOW_DEPTH`] is logged and dropped there.
     fn start_node(&mut self, at: Sub, kw: Kw, stopping: bool) -> Option<bool> {
+        if self.flow_depth >= MAX_FLOW_DEPTH {
+            let id = self.node(at).map_or(0, |(g, _)| g.id);
+            self.log.push(format!(
+                "node graph {id}: flow {MAX_FLOW_DEPTH} nodes deep; dropped"
+            ));
+            return None;
+        }
+        self.flow_depth += 1;
+        let r = self.run_node(at, kw, stopping);
+        self.flow_depth -= 1;
+        r
+    }
+
+    fn run_node(&mut self, at: Sub, kw: Kw, stopping: bool) -> Option<bool> {
         let (g, n) = self.node(at)?;
         let node = &g.nodes[n];
         let ty = node.ty.as_str();
@@ -1259,6 +1301,67 @@ mod tests {
 
     fn lib() -> Arc<Library> {
         Arc::new(Library::parse(GRAPHS, NODES, TYPES, ATOMS).unwrap())
+    }
+
+    /// **A cycle of pass-through nodes stops at the flow bound**: two
+    /// Blackboard Writes wired to each other would recurse until the stack
+    /// overflowed; the flow is dropped and logged instead.
+    #[test]
+    fn a_synchronous_cycle_is_dropped_at_the_flow_bound() {
+        let nodes = "#graph_id\tnode\ttype\tatom\tparams\tatom_params\tedges\n\
+            1\tr\tRoot\t-\t\t\toutput:a\n\
+            1\ta\tBlackboard Write\t-\tblackboard_key=s:k;blackboard_value=i:1\t\toutput:b\n\
+            1\tb\tBlackboard Write\t-\tblackboard_key=s:k;blackboard_value=i:2\t\toutput:a\n";
+        let graphs = "#graph_id\tname\ttags\tparent\n1\tloop\tserver\t-\n";
+        let lib = Arc::new(Library::parse(graphs, nodes, TYPES, ATOMS).unwrap());
+        let rt = Runtime::start(lib, 1, 77, Kw::new(), BTreeMap::new(), 0.0, 1).unwrap();
+        assert!(
+            rt.log.iter().any(|l| l.contains("nodes deep; dropped")),
+            "{:?}",
+            rt.log
+        );
+        assert_eq!(rt.flow_depth, 0, "the bound unwinds");
+    }
+
+    /// **A diamond of wires is evaluated once per node**: 22 levels of two
+    /// nodes, each reading both nodes of the level below, are 2^22 reads
+    /// without the memo (each node only dedupes its own wires) and 44 with it.
+    #[test]
+    fn a_diamond_of_wires_is_evaluated_once_per_node() {
+        let mut nodes = String::from("#graph_id\tnode\ttype\tatom\tparams\tatom_params\tedges\n");
+        nodes.push_str("1\tr\tRoot\t-\t\t\toutput:top\n");
+        for n in ["a0", "b0"] {
+            nodes.push_str(&format!(
+                "1\t{n}\tGet Blackboard Value\t-\tblackboard_key=s:k\t\t\n"
+            ));
+        }
+        for i in 1..=22 {
+            for n in ["a", "b"] {
+                nodes.push_str(&format!(
+                    "1\t{n}{i}\tGet Blackboard Value\t-\tblackboard_key=c:a{p}.blackboard_value;default_value=c:b{p}.blackboard_value\t\t\n",
+                    p = i - 1
+                ));
+            }
+        }
+        nodes.push_str("1\ttop\tBlackboard Write\t-\tblackboard_key=s:out;blackboard_value=c:a22.blackboard_value\t\t\n");
+        let graphs = "#graph_id\tname\ttags\tparent\n1\tdiamond\tserver\t-\n";
+        let lib = Arc::new(Library::parse(graphs, &nodes, TYPES, ATOMS).unwrap());
+        let started = std::time::Instant::now();
+        let rt = Runtime::start(lib, 1, 77, Kw::new(), BTreeMap::new(), 0.0, 1).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "memoised: {:?}",
+            started.elapsed()
+        );
+        assert!(rt.memo.is_empty(), "the memo lives for one read");
+    }
+
+    /// A zero mixed seed still draws distinct ids (`| 1`).
+    #[test]
+    fn a_zero_seed_still_draws_distinct_ids() {
+        let seed = 0x9E37_79B9_7F4A_7C15 ^ 77u64.rotate_left(17);
+        let mut rt = Runtime::start(lib(), 1, 77, Kw::new(), BTreeMap::new(), 0.0, seed).unwrap();
+        assert_ne!(rt.uuid(), rt.uuid());
     }
 
     fn client_messages(rt: &mut Runtime) -> Vec<(String, String)> {

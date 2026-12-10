@@ -87,6 +87,16 @@ class DeriveTest(unittest.TestCase):
         self.assertNotIn("x", [line.split("\t")[1] for line in n])
         self.assertNotIn("y", [line.split("\t")[1] for line in n])
 
+    def test_a_duplicate_type_or_atom_name_is_a_problem(self):
+        types = dict(TYPES)
+        types[990104] = {"name": "Delay", "ports": {}}
+        atoms = dict(ATOMS)
+        atoms[990202] = {"name": "Say; loudly", "atomType": 1}
+        _, _, _, _, problems = N.derive(_graphs(), types, atoms)
+        self.assertEqual(len(problems), 2, problems)
+        self.assertTrue(any("node type name 'Delay'" in p for p in problems), problems)
+        self.assertTrue(any("atom name 'Say; loudly'" in p for p in problems), problems)
+
     def test_a_problem_warns_and_the_good_nodes_are_still_written(self):
         graphs = _graphs()
         graphs[G]["nodes"]["x"] = {"nodeType": 990199}
