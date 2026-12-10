@@ -101,18 +101,42 @@ pub const TABLE: TableSpec = TableSpec {
 };
 
 /// The definitions are client data (class B): no shipped copy. No bundle
-/// file, no achievements.
+/// file, no achievements. A file that does not load (an old header, a bad
+/// row) warns and leaves the table empty, as the node graphs do: it never
+/// stops the server, which runs achievements only with `--air-npe`. The
+/// missing-file line is the switch's to print ([`note_missing`]).
 fn load(src: &Sources) -> Result<Boxed, String> {
     let Some(b) = src.bundle else {
         return Ok(Box::new(Table::default()));
     };
     if b.path(FILE.0).is_none() {
+        return Ok(Box::new(Table {
+            missing: true,
+            ..Table::default()
+        }));
+    }
+    match b.data_lines(FILE.0, FILE.1).and_then(|lines| parse(&lines)) {
+        Ok(t) => Ok(Box::new(t)),
+        Err(e) => {
+            crate::errln!(
+                "[achievements] WARNING {} did not load: {e}; no achievements",
+                FILE.0
+            );
+            Ok(Box::new(Table::default()))
+        }
+    }
+}
+
+/// With `--air-npe`, say once at startup that the bundle has no definitions
+/// (`crate::air_npe::MODULE`'s world hook); without it, say nothing.
+pub fn note_missing(reg: &mut crate::service::Registry) -> Result<(), String> {
+    if switched_on(reg) && reg.content().try_get::<Table>().is_some_and(|t| t.missing) {
         crate::outln!(
             "[achievements] the bundle has no {}; no achievements",
             FILE.0
         );
     }
-    Ok(Box::new(parse(&b.data_lines(FILE.0, FILE.1)?)?))
+    Ok(())
 }
 
 /// What a reward gives.
@@ -164,6 +188,8 @@ impl Achievement {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Table {
     pub list: Vec<Achievement>,
+    /// The bundle has no definitions file ([`note_missing`]).
+    pub missing: bool,
 }
 
 impl Table {
@@ -272,7 +298,10 @@ pub fn parse<S: AsRef<str>>(lines: &[S]) -> Result<Table, String> {
     for a in &mut out {
         a.milestones.sort_by_key(|m| m.target);
     }
-    Ok(Table { list: out })
+    Ok(Table {
+        list: out,
+        missing: false,
+    })
 }
 
 /// The loaded table; empty when the content has none.

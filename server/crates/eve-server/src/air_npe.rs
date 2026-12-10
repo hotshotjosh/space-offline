@@ -19,9 +19,10 @@
 //! **[V-TQ]**; here client messages are held until that call (or
 //! [`HOLD_LIMIT`] passes).
 //!
-//! State: the delta kind [`KIND`], `character -> [state, checkpoint]`, where
-//! state is `AirNpeState` (1 active, 2 completed, 3 skipped) **[V]**
-//! (`service/live.rs`).
+//! State: the delta kind [`KIND`], `character -> [state, checkpoint, hulls]`,
+//! where state is `AirNpeState` (1 active, 2 completed, 3 skipped) **[V]**
+//! (`service/live.rs`) and hulls the loaner hulls this character's runs made
+//! (space-separated item ids), the only hulls a run's clean-up removes.
 //!
 //! **Off by default.** All of it runs only on a server started with
 //! `--air-npe` ([`switched_on`], [`crate::rules::Rules::air_npe`]): without
@@ -45,7 +46,7 @@ use crate::node_graph::engine::{Effect, Kw, Runtime};
 use crate::node_graph::value::Value;
 use crate::service::{Registry, ServiceError};
 
-/// The delta kind: `character -> [state, checkpoint]`.
+/// The delta kind: `character -> [state, checkpoint, hulls]`.
 pub const KIND: &str = "airnpe";
 
 /// The master server graph of the AIR tutorial **[V-data]**: the one
@@ -123,8 +124,41 @@ pub fn stored(reg: &Registry, character_id: i64) -> Option<(i64, Option<i64>)> {
 
 fn put(reg: &mut Registry, character_id: i64, state: i64, checkpoint: Option<i64>) {
     let ck = checkpoint.map(|c| c.to_string()).unwrap_or_default();
+    let hulls = hulls_text(&made_hulls(reg, character_id));
     reg.deltas_mut()
-        .put(KIND, key(character_id), vec![state.to_string(), ck]);
+        .put(KIND, key(character_id), vec![state.to_string(), ck, hulls]);
+    reg.mark_dirty();
+}
+
+/// The loaner hulls `character_id`'s runs made and have not cleared
+/// ([`hulls_for_ship_objects`], [`clear_pocket_hulls`]); a row from before the
+/// column reads as none.
+fn made_hulls(reg: &Registry, character_id: i64) -> Vec<i64> {
+    reg.deltas()
+        .of(KIND)
+        .get(&key(character_id))
+        .and_then(|row| row.get(2))
+        .map(|s| {
+            s.split_whitespace()
+                .filter_map(|id| id.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn hulls_text(ids: &[i64]) -> String {
+    ids.iter().map(i64::to_string).collect::<Vec<_>>().join(" ")
+}
+
+/// Write the hull column, keeping the state and checkpoint. A character with
+/// no row gets none: hulls are made only in a run, which has a row.
+fn set_made_hulls(reg: &mut Registry, character_id: i64, ids: &[i64]) {
+    let Some(mut row) = reg.deltas().of(KIND).get(&key(character_id)).cloned() else {
+        return;
+    };
+    row.resize(3, String::new());
+    row[2] = hulls_text(ids);
+    reg.deltas_mut().put(KIND, key(character_id), row);
     reg.mark_dirty();
 }
 
@@ -148,6 +182,10 @@ pub struct Runs {
     /// The scene-1.2 attackers spawned for a character, removed when the
     /// character's run starts again ([`start_run`]).
     npcs: HashMap<i64, Vec<i64>>,
+    /// Characters created on this server run and not yet selected
+    /// ([`on_character_created`]): the only ones whose first
+    /// `SelectCharacterID` may start the tutorial.
+    created: BTreeSet<i64>,
 }
 
 pub const SLOT: crate::world_ext::SlotSpec = crate::world_ext::SlotSpec {
@@ -194,7 +232,17 @@ pub fn switched_on(reg: &Registry) -> bool {
 /// moved by `Move Player To Location` a moment later was a second session
 /// change in the middle of the video, which froze it.
 pub fn on_character_selected(reg: &mut Registry, c: i64, skip_tutorial: Option<bool>) {
-    if skip_tutorial != Some(false) || !enabled(reg, Some(c)) || stored(reg, c).is_some() {
+    // Only the first selection after `CreateCharacterWithDoll` counts: a
+    // `skipTutorial=False` on any other login (a modified client, or an old
+    // character) would move that pilot and their ship into the void pocket.
+    let just_created = reg
+        .try_ext_mut::<Runs>()
+        .is_some_and(|r| r.created.remove(&c));
+    if !just_created
+        || skip_tutorial != Some(false)
+        || !enabled(reg, Some(c))
+        || stored(reg, c).is_some()
+    {
         return;
     }
     put(reg, c, ACTIVE, None);
@@ -213,6 +261,19 @@ pub fn on_character_selected(reg: &mut Registry, c: i64, skip_tutorial: Option<b
         },
     );
     eprintln!("[airnpe] char {c}: new character, AIR tutorial on, logging in to the void pocket");
+}
+
+/// `charUnboundMgr.CreateCharacterWithDoll` made `c`: its next
+/// `SelectCharacterID` may start the tutorial ([`on_character_selected`]).
+/// Kept in memory only, so a character created before a restart logs in as
+/// any other **[A]** (character creation goes straight on to the login);
+/// with the switch off nothing is kept.
+pub fn on_character_created(reg: &mut Registry, c: i64) {
+    if switched_on(reg)
+        && let Some(runs) = reg.try_ext_mut::<Runs>()
+    {
+        runs.created.insert(c);
+    }
 }
 
 /// `air_npe.get_air_npe_state`: the scalar state, and the cue to start the
@@ -529,6 +590,7 @@ fn apply(reg: &mut Registry, c: i64, server_instance: &str, e: Effect) -> Option
                 eprintln!("[airnpe] char {c}: tutorial complete");
                 let ck = stored(reg, c).and_then(|(_, k)| k);
                 put(reg, c, COMPLETED, ck);
+                clean_up(reg, c);
                 notify(
                     reg,
                     c,
@@ -748,7 +810,41 @@ pub fn on_ship_boarded(reg: &mut Registry, c: i64, type_id: i64, group_id: i64, 
 /// On logoff the client's graphs go with the session; so does the run, and
 /// a scripted death still due ([`Runs::forget`]).
 pub fn on_logoff(reg: &mut Registry, c: i64) {
+    if matches!(stored(reg, c), Some((ACTIVE, _))) {
+        clean_up(reg, c);
+    }
     reg.ext_mut::<Runs>().forget(c);
+}
+
+/// **Take down what `c`'s tutorial put in space**: its four sites (scene
+/// 1.4's, scene 2.1's mining site, the two of the void pocket), the scene-1.2
+/// attackers and the empty loaner hulls. Every sweep leaves tutorial sites
+/// alone (`site_spawn`), so without this they stayed until that pilot's next
+/// run. Run on `Complete AIR NPE` and when an active pilot logs off; a later
+/// login lays the scene out again ([`start_run`]). A site whose lane another
+/// running tutorial shares is left to that one **[A]** (lanes repeat every
+/// `(NPE_SITE_END - NPE_SITE_BASE) / SITES_PER_CHARACTER` characters).
+fn clean_up(reg: &mut Registry, c: i64) {
+    let others: Vec<i64> = reg
+        .ext::<Runs>()
+        .runs
+        .keys()
+        .copied()
+        .filter(|o| *o != c)
+        .collect();
+    for slot in 0..SITES_PER_CHARACTER {
+        let id = npe_id(c, slot);
+        if others.iter().any(|o| npe_id(*o, slot) == id) {
+            continue;
+        }
+        if crate::site::vacate(reg, id) {
+            eprintln!("[airnpe] char {c}: site {id} vacated");
+        }
+    }
+    if let Some(ids) = reg.ext_mut::<Runs>().npcs.remove(&c) {
+        crate::npc::despawn_ids(reg, VOID_SYSTEM, &ids);
+    }
+    clear_pocket_hulls(reg, c);
 }
 
 impl Runs {
@@ -934,6 +1030,7 @@ pub const MODULE: crate::module::Module = crate::module::Module {
         name: "air_npe",
         run: on_logoff,
     }],
+    world_loaded: &[crate::achievements::note_missing],
     ..crate::module::Module::NONE
 };
 
@@ -1707,31 +1804,23 @@ fn fit_loaner(reg: &mut Registry, c: i64, ship: i64, owner: i64) {
     }
 }
 
-/// How far from a character's pocket an empty hull counts as theirs, metres.
-/// The second site stands ~3e8 m from the first (7 864 km per grid unit,
-/// offset (-35, 10, 17)), so a hull left there by a relog is in reach.
-/// **[A]**: 5e8, nowhere near another
-/// character's pocket (they are 1e9 m apart along z).
-const POCKET_REACH: f64 = 5.0e8;
-
-/// Take the empty hulls in `c`'s pocket out of the world: the item, its
-/// pilotless record and its ball. They are the tutorial's loaner frigates, made by
-/// [`hulls_for_ship_objects`] and left by a relog.
+/// Take the empty loaner hulls `c`'s runs made out of the world: the item,
+/// its pilotless record and its ball. Only ids [`hulls_for_ship_objects`]
+/// recorded for `c` are touched, so no other ship goes, whoever owns it or
+/// wherever it sits (two pilots sharing a pocket lane included). A recorded
+/// hull someone is flying stays recorded and stays in space; one already gone
+/// is forgotten.
 fn clear_pocket_hulls(reg: &mut Registry, c: i64) {
-    let Some(at) = void_pocket(c).get("position").and_then(vec3) else {
-        return;
-    };
-    let hulls: Vec<i64> = reg
-        .ext::<crate::pilotless::State>()
-        .iter()
-        .filter(|a| a.system == VOID_SYSTEM)
-        .map(|a| a.ship_id)
-        .filter(|id| {
-            reg.roster()
-                .get(*id)
-                .is_some_and(|h| crate::space_state::distance(h.motion.position, at) < POCKET_REACH)
-        })
-        .collect();
+    let mut keep = Vec::new();
+    let mut hulls = Vec::new();
+    for id in made_hulls(reg, c) {
+        if crate::pilotless::is_pilotless(reg, id) {
+            hulls.push(id);
+        } else if reg.roster().get(id).is_some() {
+            keep.push(id);
+        }
+    }
+    set_made_hulls(reg, c, &keep);
     for id in hulls {
         crate::pilotless::release(reg, id);
         if let Err(e) = reg.apply_items(&[crate::item::Edit::Destroy { item_id: id }]) {
@@ -1822,6 +1911,9 @@ fn hulls_for_ship_objects(reg: &mut Registry, c: i64, site: i64) {
             a,
             crate::space_state::Motion::arrived(p.position, [0.0; 3]),
         );
+        let mut made = made_hulls(reg, c);
+        made.push(ship_id);
+        set_made_hulls(reg, c, &made);
         if p.type_id == LOANER_TYPE {
             fit_loaner(reg, c, ship_id, p.owner_id);
         }
@@ -2394,6 +2486,93 @@ mod tests {
         assert!(!r.air_npe, "off by default");
         (flag.apply)(&mut r, None).unwrap();
         assert!(r.air_npe);
+    }
+
+    /// A registry with node graphs and `--air-npe` on, and one pilot.
+    fn switched_on_with(pilot: i64) -> Registry {
+        let lib = Library::parse(
+            "#graph_id\tname\ttags\tparent\n990001\tg\tserver\t-\n",
+            "#graph_id\tnode\ttype\tatom\tparams\tatom_params\tedges\n",
+            "#type_id\tname\tin_ports\tout_ports\tdefaults\toutputs\n",
+            "#atom_id\tname\tatom_type\tdefaults\toutputs\n",
+        )
+        .unwrap();
+        let mut c = crate::content::Content::fixture();
+        c.insert("nodegraphs", Graphs(Some(Arc::new(lib))));
+        let mut reg = Registry::new(crate::model::SandboxConfig {
+            characters: vec![crate::model::Character {
+                character_id: pilot,
+                name: "a pilot".to_owned(),
+                ship_id: 100_000_001,
+                ..crate::model::Character::default()
+            }],
+            ..crate::model::SandboxConfig::default()
+        })
+        .with_content(Arc::new(c));
+        reg.rules_mut().air_npe = true;
+        reg
+    }
+
+    /// **Only a character just created enters the tutorial.** With the
+    /// switch on and the graphs loaded, a `skipTutorial=False` on a selection
+    /// that did not follow `CreateCharacterWithDoll` here (an old character, a
+    /// modified client) changes nothing: no state, no log-off spot in the void
+    /// pocket.
+    #[test]
+    fn skip_tutorial_false_starts_nothing_for_a_character_not_just_created() {
+        const PILOT: i64 = 1_000_001;
+        let mut reg = switched_on_with(PILOT);
+        assert!(enabled(&reg, Some(PILOT)));
+        on_character_selected(&mut reg, PILOT, Some(false));
+        assert_eq!(stored(&reg, PILOT), None, "not created here: no tutorial");
+        assert_eq!(crate::logoff_spot::get(&reg, PILOT), None, "not moved");
+    }
+
+    /// The creation mark is spent by the first selection, whatever it asks.
+    #[test]
+    fn the_creation_mark_is_spent_by_the_first_selection() {
+        let mut runs = Runs::default();
+        runs.created.insert(990_001);
+        assert!(runs.created.remove(&990_001));
+        assert!(
+            !runs.created.remove(&990_001),
+            "a second selection finds none"
+        );
+    }
+
+    /// **The clean-up takes only hulls the tutorial made.** An empty hull in
+    /// the pilot's own pocket that this character's runs did not record (their
+    /// own ship, or another pilot's in a shared lane) stays.
+    #[test]
+    fn clearing_the_pocket_leaves_a_hull_the_tutorial_did_not_make() {
+        const PILOT: i64 = 1_000_001;
+        const HULL: i64 = 990_000_002;
+        const SHIP: i64 = 100_000_777;
+        let mut reg = switched_on_with(PILOT);
+        let at = void_pocket(PILOT)
+            .get("position")
+            .and_then(vec3)
+            .expect("a pocket position");
+        crate::pilotless::abandon(
+            &mut reg,
+            crate::pilotless::Abandoned {
+                ship_id: SHIP,
+                type_id: HULL,
+                owner_id: PILOT,
+                corp_id: PILOT,
+                alliance_id: None,
+                system: VOID_SYSTEM,
+                abandoned_at: 0,
+            },
+            crate::space_state::Motion::arrived(at, [0.0; 3]),
+        );
+        assert!(crate::pilotless::is_pilotless(&reg, SHIP));
+        assert!(made_hulls(&reg, PILOT).is_empty());
+        clear_pocket_hulls(&mut reg, PILOT);
+        assert!(
+            crate::pilotless::is_pilotless(&reg, SHIP),
+            "not the tutorial's: kept"
+        );
     }
 
     /// **Off unless switched on**: with node graphs in the bundle but no
