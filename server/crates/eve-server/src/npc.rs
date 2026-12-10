@@ -934,8 +934,10 @@ pub fn ball(content: &crate::content::Content, n: &Npc, motion: &Motion) -> dest
 /// - `charID` `None`: no pilot, so `uix.GetSlimItemName:488` names the ball
 ///   by its type's name **[V]**;
 /// - **`corpID` `None`**: a live server's NPC slims carry no `corpID` at all
-///   -- 6,640 in a recorded session, owned by factions (500021, 500011, ...)
-///   and by corporations (1000125, 1000172) alike **[V-TQ]**. With one,
+///   -- 6,640 in a session recorded on client build 3707965 on Tranquility,
+///   2026-11-17 (the AIR tutorial's pocket and the first career missions),
+///   owned by factions (500021, 500011, ...) and by corporations (1000125,
+///   1000172) alike **[V-TQ]**. With one,
 ///   `targetInBar.SetTargetLabel` looks up `cfg.corptickernames.Get(corpID)`
 ///   for the target box's label **[V]**, and an owner that is a faction, not
 ///   a corporation (the AIR tutorial's 500021), raised `KeyError:
