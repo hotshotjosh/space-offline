@@ -1118,7 +1118,9 @@ fn build(plan: &Assembled, args: Vec<String>) -> Result<Built, String> {
     config.bot_control = crate::bot_control::dir_for(bot_control, config.world_file.as_deref());
     config.admin = admin;
     config.image_server = image_server;
-    config.image_url = image_url;
+    // The client appends `Character/<id>_<size>.jpg` to the URL, so it
+    // must end in `/`; one given without gets it.
+    config.image_url = image_url.map(with_trailing_slash);
     config.portraits = portraits;
     // **Validated here, and a bad name is fatal.**
     //
@@ -1282,6 +1284,11 @@ fn run_ready(ready: Ready) -> Result<(), String> {
 /// The status file: the one `--status` names, else `out/live/status.tsv`
 /// for a kept world, else none. A deployment whose working directory is
 /// read-only (deploy/entrypoint.sh) names a path under its data volume.
+/// `--image-url` with the `/` the client needs before `Character/...`.
+fn with_trailing_slash(url: String) -> String {
+    if url.ends_with('/') { url } else { url + "/" }
+}
+
 fn resolve_status_file(named: Option<PathBuf>, world: Option<&Path>) -> Option<PathBuf> {
     named.or_else(|| world.map(|_| PathBuf::from("out/live/status.tsv")))
 }
@@ -1530,6 +1537,18 @@ mod tests {
 
     /// `--status PATH` wins over the default, which stays out/live/status.tsv
     /// for a kept world and is none without one.
+    #[test]
+    fn an_image_url_without_a_slash_gets_one() {
+        assert_eq!(
+            with_trailing_slash("http://h:26080".into()),
+            "http://h:26080/"
+        );
+        assert_eq!(
+            with_trailing_slash("http://h:26080/".into()),
+            "http://h:26080/"
+        );
+    }
+
     #[test]
     fn the_status_flag_overrides_the_default_path() {
         let w = Path::new("w.dat");

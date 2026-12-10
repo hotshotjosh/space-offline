@@ -53,7 +53,7 @@ pub struct Config {
     pub url: Option<String>,
 }
 
-/// The registration row; the coordinator adds it to `world_ext::SLOTS`.
+/// The registration row, listed in `world_ext::SLOTS`.
 pub const SLOT: crate::world_ext::SlotSpec = crate::world_ext::SlotSpec {
     name: "images",
     make: |_| Box::new(Config::default()),
@@ -64,6 +64,8 @@ pub const URL_KEY: &str = "imageserverurl";
 
 /// Connections served at once; one more is closed unanswered.
 pub const MAX_CONNS: usize = 16;
+/// How long the accept loop waits after a failed accept.
+pub const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 /// The longest request head read.
 pub const MAX_HEAD: usize = 4096;
 /// The whole request head must have arrived within this.
@@ -199,7 +201,17 @@ pub fn open(addr: SocketAddr, dir: PathBuf) -> io::Result<SocketAddr> {
     std::thread::Builder::new()
         .name("images".to_owned())
         .spawn(move || {
-            for conn in listener.incoming().flatten() {
+            for conn in listener.incoming() {
+                // An accept that keeps failing (out of file descriptors)
+                // would spin a core: wait a moment and try again.
+                let conn = match conn {
+                    Ok(c) => c,
+                    Err(e) => {
+                        crate::outln!("[images] accept failed: {e}");
+                        std::thread::sleep(ACCEPT_RETRY);
+                        continue;
+                    }
+                };
                 // Past the cap: dropped here, closed unanswered.
                 let Some(slot) = Slot::take(&active) else {
                     continue;

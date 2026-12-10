@@ -479,6 +479,12 @@ pub const SANCTIONED: &[(&str, &str, usize, &str)] = &[
         "kept real: accept-error back-off",
     ),
     (
+        "images.rs",
+        "thread::sleep(",
+        1,
+        "kept real: accept-error back-off",
+    ),
+    (
         "logline.rs",
         "recv_timeout(",
         1,

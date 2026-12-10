@@ -396,10 +396,11 @@ fn field(reg: &Registry, ch: i64, i: usize) -> Option<PyValue> {
 /// (`character.ApplyDBRowToDoll` -> `ConvertWeightKeyValue`) takes `abs()` of
 /// every weight and raised `TypeError: bad operand type for abs():
 /// 'NoneType'` on a dev character's doll **[V client traceback,
-/// 19NOV2026]**. **[A]** a live server stores 0 there: a zero weight is no
-/// morph on that axis, the same as none. Falsified by a doll whose avatar
-/// differs from the creator's own snapshot on a sculpted axis. Only the
-/// `sculpts` rows are touched.
+/// 19NOV2026]**. `0.0` is our choice, not a claim about a live server: any
+/// number passes `abs()`, and a zero weight is no morph on that axis, the same
+/// as none **[I]**. Falsified by a doll whose avatar differs from the
+/// creator's own snapshot on a sculpted axis. Only the `sculpts` rows are
+/// touched.
 pub fn dna(reg: &Registry, ch: i64) -> Option<PyValue> {
     rebuild_char_info(&field(reg, ch, 0)?, true).ok()
 }
@@ -565,8 +566,10 @@ mod tests {
         assert_eq!(dna(&reg, 91_000_002), None);
     }
 
-    /// Only the sculpts' missing weights are served as `0.0`: a modifier's
-    /// `None` stays, and the kept stream keeps the creator's `None`.
+    /// Only the sculpts' missing weights are served, as our `0.0` (see
+    /// [`dna`]: what the loader needs is a number): a modifier's `None`
+    /// stays, the given weights come back unchanged, and the kept stream
+    /// keeps the creator's `None`.
     #[test]
     fn missing_sculpt_weights_are_served_as_zero() {
         let mut reg = crate::testkit::registry_with(|_| {});
