@@ -771,6 +771,40 @@ fn get_public_info_answers_about_the_id_it_was_asked_for() {
     assert_eq!(ask(&mut r, ALICE, ALICE), Some(PyValue::Int(ALICE)));
 }
 
+/// **`GetCurrentOrganizationInfo`, new in build 3857798, answers like
+/// `GetPublicInfo`**: about the id asked for, and with the three keys
+/// crimewatch reads unguarded, for a known character and an unknown one.
+#[test]
+fn get_current_organization_info_answers_the_three_keys_crimewatch_reads() {
+    let mut r = two_characters();
+    for about in [BOB, 424_242] {
+        let got = r
+            .dispatch(&Request {
+                service: "charMgr",
+                method: "GetCurrentOrganizationInfo",
+                args: &[PyValue::Int(about)],
+                kwargs: &[],
+                bind_params: None,
+                actor: Some(ALICE),
+            })
+            .expect("GetCurrentOrganizationInfo answers");
+        let PyValue::Instance { state, .. } = got else {
+            panic!("None here is an AttributeError on the client: {got:?}")
+        };
+        assert_eq!(
+            crate::pyutil::dict_get(&state, b"characterID"),
+            Some(&PyValue::Int(about))
+        );
+        for key in [b"corporationID".as_slice(), b"allianceID", b"warFactionID"] {
+            assert!(
+                crate::pyutil::dict_get(&state, key).is_some(),
+                "crimewatch reads {} with no guard",
+                String::from_utf8_lossy(key)
+            );
+        }
+    }
+}
+
 /// A character we have never heard of is still answered, and the answer
 /// is still truthy.
 ///

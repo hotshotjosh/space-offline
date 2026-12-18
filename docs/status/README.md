@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 372) · **95% built** (355 of 372) · 1 parked, not counted.
+**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 
@@ -14,6 +14,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ### 3.1 Prove what landed
 
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [ ] Rig sets: a synchronizer's bonus scales with the faction modules fitted beside it: *built-unproved*, no server code: the engine takes the chain from the bundle; dogma.rs tests a_rig_set_counts_faction_modules_and_scales_the_synchronizer, a_rig_set_counter_is_passive_and_its_bonus_needs_the_rig_online; fci_rig_set (written, not yet run on 3707965: the client's gun damageMultiplier rises with the rig and with a third faction module; the client's dogma top speed against the ego ball during an Aberrant burst); [I] the chain is exact against the client, falsified by fci_rig_set or the fitting window showing another damage figure; the scenario's item names are [A]
 - [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [ ] Info-window calls answered: employment history pair, pending auto-kicks, agent solar system, alpha injection time, GetWarsByOwners with a set, single-item open check: *built-unproved*, service/corp.rs, base.rs, agents.rs, inventory.rs, war.rs owner_ids_arg; fci_wire_calls written, not yet run
@@ -195,7 +196,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 |---|--:|--:|--:|--:|--:|
 | Login and sessions | 9 | 2 | 0 | 0 | 0 |
 | Space and movement | 14 | 1 | 0 | 1 | 0 |
-| Combat | 31 | 11 | 0 | 0 | 0 |
+| Combat | 31 | 12 | 0 | 0 | 0 |
 | Fitting and ships | 13 | 8 | 0 | 0 | 0 |
 | Modules | 13 | 4 | 0 | 0 | 0 |
 | Market and wallet | 24 | 11 | 0 | 0 | 0 |
@@ -215,20 +216,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ## Tracking TQ
 
-TQ build **3739102 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
+TQ build **3857798 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
 
 | build | tier | login lag (h) | build lag (h) |
 |---|---|--:|--:|
+| 3857798 | T3 | 0.2 | - |
 | 3739102 | T3 | 0.5 | - |
 | 3731714 | T1 | 0.3 | - |
 | 3720952 | T2 | 2.3 | 2.3 |
 | 3707965 | T2 | - | - |
-| 3670638 | T0 | 0.2 | 0.2 |
 
 Median build lag per tier: T0 0.2 h (1), T2 2.3 h (1).
 Pin drift: 0 builds served since the last re-pin.
 
-Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102.
+Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102, 3857798.
 
 ## Client regression waves
 
@@ -295,7 +296,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Combat</b>: 31 of 42 proved, 11 open</summary>
+<details><summary><b>Combat</b>: 31 of 43 proved, 12 open</summary>
 
 - [x] Turrets hit and miss by the client's formula: *client-proved*, fci_doc_0 W10
 - [x] A gun stops when its target is gone: *client-proved*, fci_engine_fix W10
@@ -315,6 +316,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] CONCORD answers shooting the law: *client-proved*, fci_concord W10
 - [ ] Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null: *built-unproved*, concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused
 - [ ] Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null: *built-unproved*, concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [x] Implants: *client-proved*, fci_implants W10
 - [x] Kill reports: *client-proved*, fci_c6b W10, fci_rel_fix W10, fci_review_fix W10
 - [x] Security status and the outlaw's dock refusal: *client-proved*, fci_secstatus W10
