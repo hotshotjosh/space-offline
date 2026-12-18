@@ -973,8 +973,6 @@ identical `flag, targetList` shape with an extra leading `structureID`
 `OnStructureTargetAdded(sid, tid)` / `OnStructureTargetRemoved(sid, tid)`
 (`findings/push-events.tsv:2731-2732`). **Cost if wrong: zero tonight.**
 
-**7. `OnMultiEvent` as a batching path.** Not needed, and its nested
-`(eventTuple, groupingKey)` shape (§3.3) is the kind of thing to get wrong
-once. If a burst from a marquee lock ever matters, the cheap answer is several
-`OnTarget` frames in one flush — `conn.rs:146-156` already puts every
-zero-delay push in one `send_all` under one `Wire` lock.
+**7. `OnMultiEvent` as a batching path.** Closed: a live server sends every
+`OnTarget` as a godma batch entry, and this server now sends each in an
+`OnMultiEvent` of its own (§3.3).

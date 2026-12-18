@@ -314,9 +314,11 @@ pub fn room_for_another(held: usize, max_locked_targets: f64) -> bool {
 ///
 /// **On the wire it rides in an `OnMultiEvent` batch** ([`Push::to_wire`]),
 /// as a live server sends it: every `OnTarget` in a recorded session of a
-/// new character, 808 of them of all six kinds, came as a `dogmaMessages`
-/// entry `(('OnTarget', what, tid, reason), stamp)` and none on its own
-/// **[V-TQ]**. godma's `OnMultiEvent_` gathers those entries and scatters
+/// new character, 808 of them of all six kinds, came as a godma batch entry
+/// `(('OnTarget', what, tid, reason), stamp)` and none bare: 418 in an
+/// `OnMultiEvent` of their own, the form sent here, and 390 in a
+/// `DoDestinyUpdate`'s `dogmaMessages` **[V-TQ]** (client build 3707965 on
+/// Tranquility, 2026-11-17; `docs/re/targeting.md` §3.3). godma's `OnMultiEvent_` gathers those entries and scatters
 /// `OnTargets(entries)`, which `targetMgr.OnTargets` turns back into
 /// `OnTarget(*entry[1:])` -- the handler above, unchanged -- and which the
 /// node graphs' `Target Exploded` event (atom 167) also hears, firing on a
