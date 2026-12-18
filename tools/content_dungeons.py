@@ -373,6 +373,11 @@ EXPECT_BY_BUILD = {
     3739102: ({"dungeons.tsv": 5653, "objects.tsv": 262371, "spawns.tsv": 30229,
                "archetypes.tsv": 73, "resources.tsv": 1227, "room-rocks.tsv": 3058},
               {"high": 7, "low": 16, "null": 16, SPECIAL: 89}),
+    # 3857798 [V] by content.py --check notes: one dungeon more than 3739102 (14654,
+    # with its gate and room) and 40 objects more; spawns, archetypes and ore bands equal.
+    3857798: ({"dungeons.tsv": 5654, "objects.tsv": 262411, "spawns.tsv": 30229,
+               "archetypes.tsv": 73, "resources.tsv": 1227, "room-rocks.tsv": 3058},
+              {"high": 7, "low": 16, "null": 16, SPECIAL: 89}),
 }
 VERIFIED_BASE_BUILDS = (3619879, 3628513, 3662168)
 
