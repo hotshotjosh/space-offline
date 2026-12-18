@@ -223,6 +223,9 @@ What each scale and world setting changes, its range, and the numbers that have 
 | `--signups-per-hour N` | `10` | with `--world-accounts`: at most N human sign-ups an hour, server-wide (and 3 an hour per IPv4 address or IPv6 /64); `0` is unlimited; listeners with `botnames=on` are exempt | `--signups-per-hour 30` |
 | `--max-accounts N` | `500` | with `--world-accounts`: a human sign-up is refused once the world holds N human accounts (bot accounts do not count); `0` is unlimited | `--max-accounts 1000` |
 | `--air-npe` | off | the AIR new-player experience (`air_npe` module): character creation offers the tutorial, it runs from the bundle's `nodegraphs/`, GMs get `/airnpe`, and the Career Program achievements it waits on (`achievements/agent-missions.tsv`) are served, progressed and paid, ISK and items included | `--air-npe` |
+| `--image-server ADDR` | off | a portrait image server on ADDR (plain HTTP, GET only, at most 16 connections at once), advertised to every client at login as its `imageserverurl` (`machoNet.OnGlobalConfigUpdated`), so the select screen, NEOCOM and chat show character portraits | `--image-server 127.0.0.1:26080` |
+| `--image-url URL` | `http://ADDR/` | the URL clients are told for the image server, when it is reached through another address than the one it listens on | `--image-url http://my.host:26080/` |
+| `--portraits DIR` | `portraits/` beside the world file | the image server's pictures, `<charID>_<size>.jpg`; a missing size is served from the largest one there is | `--portraits /path/to/Pictures/Characters` |
 | `--status FILE` | `out/live/status.tsv` with `--world` | per-system TSV, rewritten every 10 s | `--status out/live/status.tsv` |
 | `--stop-file PATH` | `FILE.stop` with `--world` | stop cleanly when PATH appears | `--stop-file var/up-server.stop` |
 | `--capture DIR` | off | one `.evecap` per connection | `--capture captures` |
