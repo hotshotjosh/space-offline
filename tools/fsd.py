@@ -2082,6 +2082,9 @@ CFSD_BUILD_LAYOUTS = {
     # loaders that differ from 3720952 in code keep their schemas (a
     # pyd_schema regen of those tables equals pyd-schemas.tsv's rows).
     3739102: (None, CFSD_PRESENCE_FIXES),
+    # V24.02, the 2026-12-18 patch. All 8 `schema` rows of
+    # `findings/build-delta-3720952-3857798.tsv` are identical.
+    3857798: (None, CFSD_PRESENCE_FIXES),
 }
 
 #: The build `pyd-schemas.tsv` itself is the layout of, and what a caller
