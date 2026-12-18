@@ -33,6 +33,10 @@ jobs:
         run: tools/dev.sh cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: tests
         # the same tests the maintainer gate runs: a PR merges natively, so this is its gate
+        # The 2-CPU runner takes 57-60 minutes here (2026-12-18), past tools/dev.sh's
+        # default 3600 s kill; 110 minutes stays under the job's 120.
+        env:
+          EVE_DEV_TIMEOUT: "6600"
         run: tools/dev.sh cargo test --locked --workspace
       # `cargo test` runs above since 2026-11-24: the repo is public (Actions minutes are
       # free) and PRs merge natively, which replaces decision #111 (no tests here).

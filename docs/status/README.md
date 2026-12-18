@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
+**62% proved** (232 of 375) · **95% built** (358 of 375) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 
@@ -14,6 +14,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ### 3.1 Prove what landed
 
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [ ] Rig sets: a synchronizer's bonus scales with the faction modules fitted beside it: *built-unproved*, no server code: the engine takes the chain from the bundle; dogma.rs tests a_rig_set_counts_faction_modules_and_scales_the_synchronizer, a_rig_set_counter_is_passive_and_its_bonus_needs_the_rig_online; fci_rig_set (written, not yet run on 3707965: the client's gun damageMultiplier rises with the rig and with a third faction module; the client's dogma top speed against the ego ball during an Aberrant burst); [I] the chain is exact against the client, falsified by fci_rig_set or the fitting window showing another damage figure; the scenario's item names are [A]
 - [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [ ] Info-window calls answered: employment history pair, pending auto-kicks, agent solar system, alpha injection time, GetWarsByOwners with a set, single-item open check: *built-unproved*, service/corp.rs, base.rs, agents.rs, inventory.rs, war.rs owner_ids_arg; fci_wire_calls written, not yet run
@@ -80,9 +81,9 @@ Latest client wave: **11**, 135 of 136 passed (full).
 - [ ] Applying a mutaplasmid in the crafting window: *built-unproved*, dynamic_item.rs create (service/dynamic_item.rs arm); scenario fci_mutaplasmid green 36/36 on 11-10; the 11-15 rerun is red, 3 of 36 checks (a second craft from the same source stack, the rolled attributes of craft 2, a mutated item as the mutaplasmid); a known push-order race, diagnosed, fix pending
 - [ ] Mutated item Show Info and inventory tooltip: *built-unproved*, fci_dynamic_info green 22/22 on 11-15: Show Info, GetDynamicItemInfo and the rolled attributes; the inventory tooltip is not in the scenario; GetDynamicItemInfo carries characterID (creator, None when 0) for the Show Info header (ci-1110)
 - [ ] A module fits from the active ship's cargo hold, skill-gated and onlined like one from the hangar: *built-unproved*, fitting.rs plan_fit_with accepts a cargo module (test a_module_fits_from_the_ships_cargo_hold, a_hull_restricted_module_in_cargo_is_refused_on_the_wrong_hull); service/inventory.rs fit_one_as counts it as not yet fitted (same ship AND a fitting slot, the client's isFitted rule), tests from_cargo:: an_unskilled_module_from_cargo_is_refused_like_one_from_the_hangar, a_module_from_cargo_over_the_cpu_goes_on_offline, a_module_from_cargo_that_fits_the_budget_comes_up_online, a_stack_in_cargo_leaves_the_rest_in_cargo; no client scenario yet. a rig or a subsystem in cargo is still refused (rigs::plan_fit, subsystems::plan_fit have their own source checks)
+- [ ] An ore type that leaves its max radius to the attribute default still has an asteroid law, so its rocks are ore and can be locked and mined: *built-unproved*, site.rs law_for reads unit size and max radius with the attribute defaults once the type has its own growth factor; test an_ore_law_takes_an_unstated_max_radius_from_its_default; seen by hand on 3707965 (18NOV2026): the AIR tutorial site's ore locked and was mined. 156 asteroid types in 3707965 leave the max radius at its default [V-data]
 - [ ] Kill missions spawn their own dungeon (rooms, squads, gates) as a per-mission instance at the bookmark, with the 3-rat ring only as a logged fallback; the squads are the fixed fill the reward prices, with no respawn: *built-unproved*, mission.rs own_dungeon tests (squad count equals npc_gen::dungeon_squads, fallbacks, completion over the spawned set, cleanup on turn-in and expiry, no vacant despawn); fci_mission_dungeon written, not yet run. Eden not used (our client, dungeon model and mission_rewards are the evidence); mission site band carved from the top of the abyss band; no cache, escalation roll or LP on a mission pocket [A]
 - [ ] A placed wreck in a site shows as empty in the overview and brackets: *built-unproved*, site.rs slim_extras: a placed wreck's slim carries isEmpty from its contents; unit test a_placed_wreck_says_whether_it_is_empty; nothing fills a placed wreck yet, so all show empty. Filling and opening tutorial wrecks stays open under #205
-- [ ] A room's triggered squads come one at a time, each when nothing of the room is left in space: *built-unproved*, site_spawn.rs next_triggered (replaces trigger_due) and its unit test, gated_squads_come_when_the_last_ungated_squad_dies and a_second_gated_squad_waits_for_the_first_ones_ships; seen by hand on 3707965 (19NOV2026): career mission 1 (dungeon 2055) put out one rat, then two, then one, as on TQ. The order of triggered squads is row order [A]; TQ's dungeon 14205 came in reverse
 - [ ] Proving Grounds: *built-unproved*, PG-1b (#64): proving.rs calendar (active downtime to downtime, over, most recent, next date, by filament) from content/pve/proving-events.tsv, one hidden QA row always active [A]; service/proving.rs answers pvpFilamentMgr's six reads, OnPVPFilaments* pushes with empty boards and zero stats for a known event, PG-1c (#64): proving/queue.rs queue (join checks in the client's order then the server's, 0 estimate, idempotent leave, sweep of docked, moved, key-lost and ended-event pilots with OnMatchMakingFailure); slot, tick stage and logoff hook registered; fci_proving_queue.py written, not yet run on a client and not in regress.list; PG-1a (#64): tools/content_proving.py `proving` section writes proving/match_types.tsv and match_rewards.tsv from the client's pvpfilamentmatchtypes (check: every filament type is group 4050), unit tests in test_content_proving.py; rows without a match type are not served; PG-1d: proving::TABLE reads proving/match_types.tsv and match_rewards.tsv (MatchType::parse_rows); a name_has row is unserved (no type names); unit tests in proving/tests.rs; PG-2a (#65): proving/matchmaker.rs (pure: complete teams by fleet, oldest first, composition caps 36/37) and queue.rs match_round (hull and fleet-size refusals 4/24 at join, match-time re-check, a failing pilot told why and the teammates 31, one key per pilot taken at the match, OnMatchFound and OnProvingGroundsMatchFound; no arena yet, a formed match stays queued); unit tests in matchmaker.rs and queue/tests.rs; PG-2b (#65): proving/arena.rs (a formed match opens an arena in the highest free void system on a room of archetype 51 with a ring or fence, the pilots jump in at entry locators 2i mod n; arrival pushes OnAbyssalLocationEntered and OnAddExpiryDurationForAbyssalPvpContent; ring slim startTime, endTime, kill, eventComplete; ship and capsule kills put pilots out, one standing team wins, two at the clock's end draw; conduit 49563 at the lowest exit locator, AbyssalPVPEndGateActivation sends the pilot home with OnAbyssalContentFinished(.., 14); a loser's capsule goes home after 3 s; at the clock's end everyone inside dies; ON_FINISHED hand-off for PG-3; /pg status, expire, decide); registered: slot, tick stage before site, kill hook, slim source, logoff guard, abyss next_site and taken lines; unit tests in arena/tests.rs; no boundary, stalemate or fit rules yet (PG-2c, PG-2d); PG-2 review fixes (#65): the arena a pilot stands in answers their conduit and /pg (a loser who queued again), the timer 14 ends when a loser goes home, a late lander after the clock is killed, the clock-end kill matches the Abyss's (other hull, pod row), a logged-off fighter's ship is held, a new session is told again, pruned once out and home; fci_proving_duel.py (#65) written: two clients queue a 2x1 match, land in one arena, A kills B, B's capsule goes home, A leaves by the conduit; in regress.list, not yet run on a client; PG-3 (#66): proving/results.rs per-event statistics (wins, losses, draws; rank by wins, then fewer losses, then first to reach; everyone who played is ranked [A]) persisted as delta kind pgstat with a capped match history; GetCharacterStatistics and GetLeaderboard push real values (top 100 plus the caller); both pushed to every participant after a match; rewards at event end (rollover step) or by /pg award: the match type's list once to each pilot with a win [A], ISK (typeKredits) to the wallet with ref 147, items as redeem tokens, skill point tokens to the free pool once a points table exists (PG-3b not built: until then they are skipped and logged, as is any reward type the world cannot make); AWARDED_REWARDS flag per pilot; /pg stats, board, history, award; unit tests in proving/results/tests.rs; fci_proving_results.py written, not yet run on a client; left: matches (#63, #67)
 - [ ] Triglavian NPC types in the NPC table: class, owner and wreck per type: *built-unproved*, tools/content_pochven.py (the pochven section, 176 types in the bundle), pochven/npc.rs merged by npc_data; tests; fci_abyss_waves, fci_abyss_loot, fci_abyss_run and fci_pochven_gate green on the new bundle (ci-1108j); no scenario of its own yet
 - [ ] NPC logistics repair only their own side (same owner corporation; an abyss room as one side): *built-unproved*, npc.rs allies_of filters wards by owner_corp_id; test allies_are_of_the_repairers_own_faction_only
@@ -164,6 +165,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 - [ ] The public gateway (h2c) holds up against a slow or hostile peer: *built-unproved*, gateway.rs: frames split at the peer's max frame size, flow-control windows with held-DATA caps, at most 100 streams (#226); writes run against a deadline, a failed write drops the connection from the hub, publish drops the hub lock before writing (#229); in-process tests; publish only enqueues to a bounded per-connection outbox drained by the connection's own writer thread, joined when the connection ends (#233); at most 64 connections, 4 per address off loopback (an IPv6 /64 counts as one), and a connection with no served request yet is PINGed and closed when it answers none (#296)
 - [ ] The public gateway serves a pilot only while the owning account has that pilot selected in a live session: *built-unproved*, gateway_auth.rs (a pilot is answered only while a live session of the account that may play it exists, only when the account the request claims is that session's, only to a peer at the address that session's game connection came from (loopback addresses count as one, a global IPv6 address by its /64), and only to the client process that asked first, which another process at that address claiming the account may replace only once the first has no gateway connection open and has been silent for 30 s, unbinding the old connection's notices; a pilot-less request only from the client process pinned to a live pilot of the account it claims; else 403; a connection's notice binding ends with its session; every refusal is decided under the world read lock); in-process tests; fci_plex_vault checks the server log; no credential or encryption on the gateway, the rule is stated in the unpublished remote-clients note
+- [ ] The character select card shows the skill in training and the pilot's skill points: *built-unproved*, service.rs character_selection_data and to_row_deleting: skillPoints is the trained total and the training fields are the queue's head (queueEndTime its last entry), none for an empty or paused queue; test the_select_row_shows_the_skill_in_training; seen by hand on 3707965 (19NOV2026): a dev char's card showed the skill in training, its time left and the pilot's SP. An empty or paused queue still draws no training bar
 - [ ] Client kit and hosted server tools: *built-unproved*, tools/client-kit.sh, tools/client-setup.sh; no dry run. Hosting is issue 141
 - [ ] Client kit dry run end to end: *built-unproved*, #180 dry run in --network none containers on a synthetic install: kit built, unpacked, check and copy, remote listener up, probe login and sign-up; fixed the tunnel script mode, the recovery order (never advising rm of the only pinned copy) and the pin-failure output (the unpublished remote-clients note "Dry run (#180)"); the real client patch, tunnel, jail relay and a real client connecting are left for the owner
 - [ ] No-jail route for Windows remote players: *missing*, the always-jailed rule stands until a census proves it
@@ -194,20 +196,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 | system | proved | built | part | missing | unknown |
 |---|--:|--:|--:|--:|--:|
-| Login and sessions | 9 | 2 | 0 | 0 | 0 |
+| Login and sessions | 9 | 3 | 0 | 0 | 0 |
 | Space and movement | 14 | 1 | 0 | 1 | 0 |
-| Combat | 31 | 11 | 0 | 0 | 0 |
+| Combat | 31 | 12 | 0 | 0 | 0 |
 | Fitting and ships | 13 | 8 | 0 | 0 | 0 |
 | Modules | 13 | 4 | 0 | 0 | 0 |
 | Market and wallet | 24 | 11 | 0 | 0 | 0 |
 | Bots | 11 | 45 | 2 | 0 | 2 |
-| Industry and mining | 17 | 4 | 0 | 1 | 0 |
+| Industry and mining | 17 | 5 | 0 | 1 | 0 |
 | Corp and social | 18 | 1 | 2 | 0 | 0 |
 | Fleet | 11 | 0 | 0 | 0 | 0 |
 | Sovereignty | 7 | 6 | 1 | 0 | 0 |
 | Upwell structures | 13 | 4 | 2 | 1 | 0 |
 | Factional warfare | 3 | 6 | 1 | 0 | 0 |
-| Missions and exploration | 37 | 8 | 0 | 0 | 0 |
+| Missions and exploration | 37 | 7 | 0 | 0 | 0 |
 | Tools and remote clients | 11 | 8 | 2 | 2 | 0 |
 | FW Conquests | 0 | 4 | 0 | 0 | 0 |
 | Live service | 0 | 1 | 0 | 0 | 0 |
@@ -216,20 +218,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ## Tracking TQ
 
-TQ build **3739102 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
+TQ build **3857798 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
 
 | build | tier | login lag (h) | build lag (h) |
 |---|---|--:|--:|
+| 3857798 | T3 | 0.2 | - |
 | 3739102 | T3 | 0.5 | - |
 | 3731714 | T1 | 0.3 | - |
 | 3720952 | T2 | 2.3 | 2.3 |
 | 3707965 | T2 | - | - |
-| 3670638 | T0 | 0.2 | 0.2 |
 
 Median build lag per tier: T0 0.2 h (1), T2 2.3 h (1).
 Pin drift: 0 builds served since the last re-pin.
 
-Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102.
+Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102, 3857798.
 
 ## Client regression waves
 
@@ -259,7 +261,7 @@ A wave is one run of `tools/client-ci/regress.list` against real clients. Compar
 
 Closed by default; each line says how much of the system is proved.
 
-<details><summary><b>Login and sessions</b>: 9 of 11 proved, 2 open</summary>
+<details><summary><b>Login and sessions</b>: 9 of 12 proved, 3 open</summary>
 
 - [x] Log in and reach space; every scenario depends on this: *client-proved*, fci_reads W10; ballpark_smoke W11
 - [x] Two clients at once, each seen in the station guest list: *client-proved*, lobby_guests W8
@@ -272,6 +274,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] Delete a character: *client-proved*, fci_char_delete W10. Wait is a world setting (1 hour default, 0 in CI); deleted characters keep assets, orders and name
 - [ ] The public gateway (h2c) holds up against a slow or hostile peer: *built-unproved*, gateway.rs: frames split at the peer's max frame size, flow-control windows with held-DATA caps, at most 100 streams (#226); writes run against a deadline, a failed write drops the connection from the hub, publish drops the hub lock before writing (#229); in-process tests; publish only enqueues to a bounded per-connection outbox drained by the connection's own writer thread, joined when the connection ends (#233); at most 64 connections, 4 per address off loopback (an IPv6 /64 counts as one), and a connection with no served request yet is PINGed and closed when it answers none (#296)
 - [ ] The public gateway serves a pilot only while the owning account has that pilot selected in a live session: *built-unproved*, gateway_auth.rs (a pilot is answered only while a live session of the account that may play it exists, only when the account the request claims is that session's, only to a peer at the address that session's game connection came from (loopback addresses count as one, a global IPv6 address by its /64), and only to the client process that asked first, which another process at that address claiming the account may replace only once the first has no gateway connection open and has been silent for 30 s, unbinding the old connection's notices; a pilot-less request only from the client process pinned to a live pilot of the account it claims; else 403; a connection's notice binding ends with its session; every refusal is decided under the world read lock); in-process tests; fci_plex_vault checks the server log; no credential or encryption on the gateway, the rule is stated in the unpublished remote-clients note
+- [ ] The character select card shows the skill in training and the pilot's skill points: *built-unproved*, service.rs character_selection_data and to_row_deleting: skillPoints is the trained total and the training fields are the queue's head (queueEndTime its last entry), none for an empty or paused queue; test the_select_row_shows_the_skill_in_training; seen by hand on 3707965 (19NOV2026): a dev char's card showed the skill in training, its time left and the pilot's SP. An empty or paused queue still draws no training bar
 
 </details>
 
@@ -296,7 +299,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Combat</b>: 31 of 42 proved, 11 open</summary>
+<details><summary><b>Combat</b>: 31 of 43 proved, 12 open</summary>
 
 - [x] Turrets hit and miss by the client's formula: *client-proved*, fci_doc_0 W10
 - [x] A gun stops when its target is gone: *client-proved*, fci_engine_fix W10
@@ -316,6 +319,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] CONCORD answers shooting the law: *client-proved*, fci_concord W10
 - [ ] Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null: *built-unproved*, concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused
 - [ ] Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null: *built-unproved*, concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [x] Implants: *client-proved*, fci_implants W10
 - [x] Kill reports: *client-proved*, fci_c6b W10, fci_rel_fix W10, fci_review_fix W10
 - [x] Security status and the outlaw's dock refusal: *client-proved*, fci_secstatus W10
@@ -496,7 +500,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Industry and mining</b>: 17 of 22 proved, 5 open</summary>
+<details><summary><b>Industry and mining</b>: 17 of 23 proved, 6 open</summary>
 
 - [x] Mining and the mining hold: *client-proved*, fci_mining_hold W10
 - [x] Ice: *client-proved*, fci_x_ice W10
@@ -507,6 +511,7 @@ Closed by default; each line says how much of the system is proved.
 - [ ] Compression in a structure: *built-unproved*, structureCompressionMgr answers its three methods: compress and gas decompression work in a structure that has an online Standup Reprocessing Facility (the structure share is the module's 3262 plus the hull's 3261, the pilot's the skill's 3260), and refuse with the client's own keys without one; compression.rs tests; fci_upwell_compress written, not yet run
 - [x] Fleet hangar: a fleet miner compresses at a fleet compressor: *client-proved*, fci_fleet_hangar (regress-w30a, --with-bots): the client's Orca opens its fleet hangar and a spawned fleet miner fills it with ore; tests/bots/fleet_hangar.rs
 - [x] Gas clouds use the client's linear radius law: *client-proved*, fci_gas_cloud (w27b): a gas site by signature, each cloud's radius equals the client's law of its SURVEYED quantity (Venture with a survey chipset); commit d7b0892; unit tests
+- [ ] An ore type that leaves its max radius to the attribute default still has an asteroid law, so its rocks are ore and can be locked and mined: *built-unproved*, site.rs law_for reads unit size and max radius with the attribute defaults once the type has its own growth factor; test an_ore_law_takes_an_unstated_max_radius_from_its_default; seen by hand on 3707965 (18NOV2026): the AIR tutorial site's ore locked and was mined. 156 asteroid types in 3707965 leave the max radius at its default [V-data]
 - [x] Belts sized from ore-anomaly rooms, full reset at downtime: *client-proved*, fci_belt_rocks: 136 rocks each on the client's radius law at a whole quantity, an offset field; survey: an online Mining Survey Chipset raises the ship's scanner tier, now served to the client, and perform_scan answers from tier 1 (#138; fci_belt_rocks w25a: 136 of 136 rocks surveyed, each quantity gives its rock's radius by the client's law); downtime reset stays a unit test
 - [x] Reprocessing: *client-proved*, fci_reprocess W10
 - [x] Ancient salvage: *client-proved*, fci_t3_salvage W10
@@ -624,7 +629,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Missions and exploration</b>: 37 of 45 proved, 8 open</summary>
+<details><summary><b>Missions and exploration</b>: 37 of 44 proved, 7 open</summary>
 
 - [x] Missions and which agents a standing opens: *client-proved*, fci_prog_pve W10, fci_prog_pve2 W10
 - [x] LP store: *client-proved*, fci_lpstore W10
@@ -633,7 +638,6 @@ Closed by default; each line says how much of the system is proved.
 - [x] Escalations: *client-proved*, fci_y_escal W10
 - [x] Hacking: *client-proved*, fci_hacking_board W10, fci_hacking_can W10
 - [ ] A placed wreck in a site shows as empty in the overview and brackets: *built-unproved*, site.rs slim_extras: a placed wreck's slim carries isEmpty from its contents; unit test a_placed_wreck_says_whether_it_is_empty; nothing fills a placed wreck yet, so all show empty. Filling and opening tutorial wrecks stays open under #205
-- [ ] A room's triggered squads come one at a time, each when nothing of the room is left in space: *built-unproved*, site_spawn.rs next_triggered (replaces trigger_due) and its unit test, gated_squads_come_when_the_last_ungated_squad_dies and a_second_gated_squad_waits_for_the_first_ones_ships; seen by hand on 3707965 (19NOV2026): career mission 1 (dungeon 2055) put out one rat, then two, then one, as on TQ. The order of triggered squads is row order [A]; TQ's dungeon 14205 came in reverse
 - [x] Probing a signature and warping to it: *client-proved*, fci_probe_site W10
 - [x] Wormhole space as the client shows it: *client-proved*, fci_y_wh W10. An earlier green proved little; the scenario was tightened since
 - [x] Epic arcs: *client-proved*, fci_epic_arc (regress-w28a): a talk-start arc offered, accepted, completed, and the next missions offered, read through the client's journal; epic_arc.rs
