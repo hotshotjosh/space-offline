@@ -1277,22 +1277,22 @@ fn run_ready(ready: Ready) -> Result<(), String> {
     Ok(())
 }
 
-/// One `--character` spec: `NAME` or `NAME,bot`. **The bot marker is the
-/// spec's flag, never the name** (ruling 2): `Bot Alice` is a human, and a
-/// bot's name carries no trace of the flag. A comma never occurs in an EVE
-/// character name, so it cannot be part of one.
-/// The status file: the one `--status` names, else `out/live/status.tsv`
-/// for a kept world, else none. A deployment whose working directory is
-/// read-only (deploy/entrypoint.sh) names a path under its data volume.
 /// `--image-url` with the `/` the client needs before `Character/...`.
 fn with_trailing_slash(url: String) -> String {
     if url.ends_with('/') { url } else { url + "/" }
 }
 
+/// The status file: the one `--status` names, else `out/live/status.tsv`
+/// for a kept world, else none. A deployment whose working directory is
+/// read-only (deploy/entrypoint.sh) names a path under its data volume.
 fn resolve_status_file(named: Option<PathBuf>, world: Option<&Path>) -> Option<PathBuf> {
     named.or_else(|| world.map(|_| PathBuf::from("out/live/status.tsv")))
 }
 
+/// One `--character` spec: `NAME` or `NAME,bot`. **The bot marker is the
+/// spec's flag, never the name** (ruling 2): `Bot Alice` is a human, and a
+/// bot's name carries no trace of the flag. A comma never occurs in an EVE
+/// character name, so it cannot be part of one.
 fn character_spec(spec: &str) -> Result<CharacterSpec<'_>, String> {
     let mut parts = spec.split(',');
     let name = parts.next().unwrap_or_default();
@@ -1538,18 +1538,6 @@ mod tests {
     /// `--status PATH` wins over the default, which stays out/live/status.tsv
     /// for a kept world and is none without one.
     #[test]
-    fn an_image_url_without_a_slash_gets_one() {
-        assert_eq!(
-            with_trailing_slash("http://h:26080".into()),
-            "http://h:26080/"
-        );
-        assert_eq!(
-            with_trailing_slash("http://h:26080/".into()),
-            "http://h:26080/"
-        );
-    }
-
-    #[test]
     fn the_status_flag_overrides_the_default_path() {
         let w = Path::new("w.dat");
         let named = PathBuf::from("/data/live/status.tsv");
@@ -1563,6 +1551,20 @@ mod tests {
             Some(PathBuf::from("out/live/status.tsv"))
         );
         assert_eq!(resolve_status_file(None, None), None);
+    }
+
+    /// `--image-url` gets the `/` the client needs before `Character/...`,
+    /// and one already there is kept as it is.
+    #[test]
+    fn an_image_url_without_a_slash_gets_one() {
+        assert_eq!(
+            with_trailing_slash("http://h:26080".into()),
+            "http://h:26080/"
+        );
+        assert_eq!(
+            with_trailing_slash("http://h:26080/".into()),
+            "http://h:26080/"
+        );
     }
 
     /// The probe is happy with the real server and unhappy with nothing, or
