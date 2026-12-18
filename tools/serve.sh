@@ -161,8 +161,18 @@ echo "== eve-server build: $PROFILE"
 # flag would run the remote listener as GMs (or refuse it at boot).
 want=--world-accounts
 [[ -n $ACCOUNTS ]] && want=--accounts
-"$SERVER" --help 2>&1 | grep -q -- "$want" \
-    || deny "this eve-server has no $want yet; refusing to serve without accounts"
+help_out=$(mktemp "$VAR/help.XXXXXX" 2>/dev/null || mktemp)
+help_rc=0
+"$SERVER" --help >"$help_out" 2>&1 || help_rc=$?
+if (( help_rc != 0 )); then
+    echo "serve.sh: $SERVER --help failed (exit $help_rc):" >&2
+    head -n 5 "$help_out" | sed 's/^/   /' >&2
+    rm -f "$help_out"
+    die "the server binary is built in the Docker image and runs on the host, which needs glibc 2.35 or newer (Ubuntu 22.04 or newer); a loader error above means this host is older"
+fi
+grep -q -- "$want" "$help_out" && have_want=1 || have_want=0
+rm -f "$help_out"
+(( have_want )) || deny "this eve-server has no $want yet; refusing to serve without accounts"
 
 # Your own client's login, checked before the boot (run-client.sh reads it).
 if (( CLIENT )) && [[ -z $ACCOUNTS && -z ${EVE_SSO_TOKEN+set} ]]; then
@@ -202,6 +212,14 @@ mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
 print(mod.extractor_hash())' "$REPO/tools/content.py" 2>/dev/null || true)
     have=$(awk -F'\t' '$1=="extractor"{print $2; exit}' "$MANIFEST")
     [[ -n $want && $have == "$want" ]] || echo "the extractor changed or cannot be hashed"
+    # The bundle must be the client's own build: a pinned client after a
+    # provisional one (or the reverse) re-extracts rather than failing --check
+    # or serving the other build's data. The client is the one analysis.sh mounts.
+    local client=${EVE_CLIENT:-$HOME/.local/share/eve-offline/prefix/pfx/drive_c/CCP/EVE/${EVE_CLIENT_DIR:-tq-offline}}
+    local cb mb
+    cb=$(sed -n 's/^build *= *//p' "$client/start.ini" 2>/dev/null | head -1 | tr -d '\r ')
+    mb=$(awk -F'\t' '$1=="client_build"{print $2; exit}' "$MANIFEST")
+    [[ -z $cb || $mb == "$cb" ]] || echo "the bundle is build ${mb:-?}, the client is $cb"
     while IFS=$'\t' read -r rel sha; do
         [[ -f $REPO/$rel && $(sha256sum "$REPO/$rel" | cut -d' ' -f1) == "$sha" ]] \
             || echo "the authored input $rel changed"
@@ -214,6 +232,11 @@ if (( FROZEN )); then
     [[ -s $MANIFEST ]] || die "--bundle-frozen: no $MANIFEST; rsync out/content/ from your dev box first"
     echo "== content bundle frozen: build $(awk -F'\t' '$1=="client_build"{print $2; exit}' "$MANIFEST"), data_hash $(awk -F'\t' '$1=="data_hash"{print $2; exit}' "$MANIFEST")"
 else
+    client=${EVE_CLIENT:-$HOME/.local/share/eve-offline/prefix/pfx/drive_c/CCP/EVE/${EVE_CLIENT_DIR:-tq-offline}}
+    [[ -r $client/start.ini ]] || die "no client at $client (no start.ini): the server reads its game data from your client copy. Run it as
+    EVE_CLIENT=/full/path/to/drive_c/CCP/EVE/tq-offline tools/serve.sh ...
+or pass --bundle-frozen to serve a bundle you already have in out/content"
+    echo "== client: $client (build $(sed -n 's/^build *= *//p' "$client/start.ini" | head -1 | tr -d '\r '))"
     stale=$(content_stale)
     if [[ -n $stale ]]; then
         echo "== extracting the content bundle"; printf '   because: %s\n' "$stale"
@@ -319,6 +342,9 @@ trap stop INT TERM
 trap on_exit EXIT
 touch "$VAR/serve.lock"   # this run's start; report_world compares against it
 
+if timeout 1 bash -c "exec 3<>/dev/tcp/127.0.0.1/26000" 2>/dev/null; then
+    die "port 26000 is already in use (another eve-server?)"
+fi
 crashes=()   # epoch seconds of each crash inside the window
 first=1
 while :; do
@@ -329,14 +355,35 @@ while :; do
     started=$(date +%s)
     "$SERVER" "${ARGS[@]}" >"$LOG" 2>&1 9>&- &
     PID=$!
-    if (( first && CLIENT )); then
-        for _ in $(seq 120); do
-            timeout 1 bash -c "exec 3<>/dev/tcp/$HOST_IP/26000" 2>/dev/null && break
-            kill -0 "$PID" 2>/dev/null || break; sleep 1
-        done
+    wait_host=127.0.0.1; (( CLIENT )) && wait_host=$HOST_IP
+    # Ready is OUR server's own bind line in its log, not "something accepts on
+    # the port" (another server there would pass that and ours would fail to bind).
+    # [A] 120 s is enough for a healthy boot; falsified by a healthy boot that
+    # takes longer (raise EVE_LISTEN_TIMEOUT).
+    listen_timeout=${EVE_LISTEN_TIMEOUT:-120}
+    listening=0
+    t0=$(date +%s)
+    while :; do
+        grep -qF "eve-server listening on $wait_host:26000" "$LOG" 2>/dev/null && { listening=1; break; }
+        kill -0 "$PID" 2>/dev/null || break
+        (( $(date +%s) - t0 >= listen_timeout )) && break
+        sleep 1
+    done
+    if (( ! listening )) && kill -0 "$PID" 2>/dev/null; then
+        echo "serve.sh: eve-server is running but did not log listening on $wait_host:26000 after ${listen_timeout}s; last lines:" >&2
+        tail -n 5 "$LOG" | sed 's/^/   /' >&2
+        die "eve-server never listened"
+    fi
+    if (( first && CLIENT && listening )); then
         "$REPO/tools/run-client.sh" & CLIENT_PID=$!
     fi
-    (( first )) && echo "serving; Ctrl-C to stop"
+    if (( listening )); then
+        if (( first )); then
+            echo "== ready: eve-server listening on $wait_host:26000; serving, Ctrl-C to stop"
+        else
+            echo "== restarted: eve-server listening on $wait_host:26000 again"
+        fi
+    fi
     # `wait` returns early when a trapped signal arrives; wait again for the exit.
     status=0; wait "$PID" || status=$?
     while kill -0 "$PID" 2>/dev/null; do status=0; wait "$PID" || status=$?; done

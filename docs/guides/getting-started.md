@@ -21,7 +21,7 @@ Every flag and `EVE_*` variable is in
   with status `pinned`
   (`awk -F'\t' '$3=="pinned"{print $1}' tools/builds.tsv` prints it). The
   launcher always installs the current Tranquility build. When that build is
-  not `pinned` or `equivalent`, the server refuses it until the registry
+  not `pinned`, `equivalent` or `provisional`, the server refuses it until the registry
   catches up ([tracking-tq.md](tracking-tq.md)). Server-only work (most issues) needs no
   client at all.
 - **The client comes from the human.** A person installs EVE Online through
@@ -43,6 +43,8 @@ Every flag and `EVE_*` variable is in
 
 - Linux, and WSL2 with Ubuntu 24.04, run the server, the tools and the gate.
 - Python 3.11 or newer.
+- glibc 2.35 or newer on the host: the server binary is built in the Docker image and
+  runs on the host (`tools/serve.sh`); an older host fails at the dynamic loader.
 - Docker, for `tools/dev.sh` (builds and tests) and `tools/analysis.sh`.
 - Ubuntu 22.04 (Python 3.10) and macOS are not supported.
 - The client does not run under WSL. It needs Linux with Steam and Proton,

@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 372) · **95% built** (355 of 372) · 1 parked, not counted.
+**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 
@@ -14,7 +14,9 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ### 3.1 Prove what landed
 
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [ ] Rig sets: a synchronizer's bonus scales with the faction modules fitted beside it: *built-unproved*, no server code: the engine takes the chain from the bundle; dogma.rs tests a_rig_set_counts_faction_modules_and_scales_the_synchronizer, a_rig_set_counter_is_passive_and_its_bonus_needs_the_rig_online; fci_rig_set (written, not yet run on 3707965: the client's gun damageMultiplier rises with the rig and with a third faction module; the client's dogma top speed against the ego ball during an Aberrant burst); [I] the chain is exact against the client, falsified by fci_rig_set or the fitting window showing another damage figure; the scenario's item names are [A]
+- [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [ ] Info-window calls answered: employment history pair, pending auto-kicks, agent solar system, alpha injection time, GetWarsByOwners with a set, single-item open check: *built-unproved*, service/corp.rs, base.rs, agents.rs, inventory.rs, war.rs owner_ids_arg; fci_wire_calls written, not yet run
 - [ ] Bots enlist at a militia office: *built-unproved*, socket tests in tests/bots/fwlp.rs: a plexer (stepped and driver-spawned) flies through a gate to a militia office, docks and enlists; a bot with no office is refused (#7); not yet seen on a client
 - [ ] Militia on drone and fighter slims: *built-unproved*, facwar_mgr::slim_extras resolves a drone's or squadron's owner; the drone launch AddBalls2 carries the extras; unit tests; fci_fw_kill_lp: A (Incursus) launches a Hobgoblin; B checks its slim's warFactionID and CheckAtWarMilitia; [I] TQ sends it, from CATEGORIES_WITH_WARFACTIONID; fci_fw_kill_lp green 11-16 (A 60/60, B 32/32): B sees A's Hobgoblin slim carry A's militia and CheckAtWarMilitia is true; fighters unit-tested only
@@ -41,7 +43,6 @@ Latest client wave: **11**, 135 of 136 passed (full).
 - [ ] A lost lock tells the old HUD the module is winding down (OnModulesDeactivating): *built-unproved*, modules.rs advance sends OnModulesDeactivating once when a running targeted module loses its lock mid-cycle, so the old button blinks (the new HUD draws nothing from it); a re-lock before the boundary sends a fresh start; none on a player stop; unit tests; [A] TQ sends it
 - [ ] The new ship HUD works on our server when a player opts in (off by default): *built-unproved*, tools/client-ci/scenarios/fci_hud_new.py (two clients, regress.list): turns the preview on in-client and off again in finally; cycle timer and clock, charge counts, consumption gauge, stop window, reload, overload, remote repair, jam, stance; round f on 3707965: 78 of 81 checks passed, the three misses were the scenario's own expectations and are fixed, rerun pending
 - [ ] Turret, drone and remote-repair range, falloff and hit chance count the gap between ball surfaces (both radii off the centre distance, never below 0) against ships, NPCs, deployables and structures: *built-unproved*, combat.rs surface_gap_between and ship_radius feed turret_aim, the deployable aim and the structure aim; drones.rs aim_of and remote_rep.rs strength use them too; tests a_large_target_is_in_range_by_surface_not_by_centre, surface_gap_matches_the_structure_reading, surface_gap_clamps_at_zero, turret_aim_counts_both_hulls_and_the_fallback, a_drones_aim_is_the_surface_gap, range_and_falloff_scale_the_amount; ewar.rs falloff and the NPC brain still use centre distance; no client scenario yet
-- [ ] An NPC's turret rolls the turret hit chance and hit quality, so rats miss and graze as on TQ: *built-unproved*, combat.rs entity_chance, entity_gun_application and entity_gun_verdict, tests an_entitys_gun_rolls_the_turret_formula_and_a_disruptor_lowers_it, an_entitys_gun_with_tracking_optimal_and_falloff_is_aimed and an_entitys_gun_without_{tracking_speed,optimal_range,falloff}_lands_whole and an_entitys_verdict_reads_its_gun_off_the_loaded_type; seen by hand on 3707965 (19NOV2026): career mission 1's combat log showed 15 misses in 64 rat volleys, 1 to 3 damage a hit (TQ: 27 of 52, about 1.2 to 6.75). A type with no tracking speed, optimal range or falloff still lands every volley whole
 
 ### 3.3 PvP
 
@@ -198,7 +199,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 | Combat | 31 | 12 | 0 | 0 | 0 |
 | Fitting and ships | 13 | 8 | 0 | 0 | 0 |
 | Modules | 13 | 4 | 0 | 0 | 0 |
-| Market and wallet | 24 | 10 | 0 | 0 | 0 |
+| Market and wallet | 24 | 11 | 0 | 0 | 0 |
 | Bots | 11 | 45 | 2 | 0 | 2 |
 | Industry and mining | 17 | 4 | 0 | 1 | 0 |
 | Corp and social | 18 | 1 | 2 | 0 | 0 |
@@ -215,19 +216,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ## Tracking TQ
 
-TQ build **3731714 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
+TQ build **3857798 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
 
 | build | tier | login lag (h) | build lag (h) |
 |---|---|--:|--:|
+| 3857798 | T3 | 0.2 | - |
+| 3739102 | T3 | 0.5 | - |
 | 3731714 | T1 | 0.3 | - |
 | 3720952 | T2 | 2.3 | 2.3 |
 | 3707965 | T2 | - | - |
-| 3670638 | T0 | 0.2 | 0.2 |
 
 Median build lag per tier: T0 0.2 h (1), T2 2.3 h (1).
 Pin drift: 0 builds served since the last re-pin.
 
-Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714.
+Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102, 3857798.
 
 ## Client regression waves
 
@@ -314,6 +316,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] CONCORD answers shooting the law: *client-proved*, fci_concord W10
 - [ ] Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null: *built-unproved*, concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused
 - [ ] Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null: *built-unproved*, concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [x] Implants: *client-proved*, fci_implants W10
 - [x] Kill reports: *client-proved*, fci_c6b W10, fci_rel_fix W10, fci_review_fix W10
 - [x] Security status and the outlaw's dock refusal: *client-proved*, fci_secstatus W10
@@ -338,7 +341,6 @@ Closed by default; each line says how much of the system is proved.
 - [ ] Drone limits follow the sheet: the active drone count and the control range: *built-unproved*, drone_skills.rs max_active and control_range read attributes 352 and 458 off the sheet's character node (dogma.rs CHARACTER_READS), so a hull's assigned drone count and a rig's range penalty count and the augmentor is no longer added by hand; drones/restat_tests.rs the_active_drone_count_comes_off_the_sheets_character_node, the_control_range_comes_off_the_sheets_character_node; the drones test fixture gains the Drones skill and Drone Avionics effects on 352 and 458; no client scenario yet
 - [ ] The new ship HUD works on our server when a player opts in (off by default): *built-unproved*, tools/client-ci/scenarios/fci_hud_new.py (two clients, regress.list): turns the preview on in-client and off again in finally; cycle timer and clock, charge counts, consumption gauge, stop window, reload, overload, remote repair, jam, stance; round f on 3707965: 78 of 81 checks passed, the three misses were the scenario's own expectations and are fixed, rerun pending
 - [ ] Turret, drone and remote-repair range, falloff and hit chance count the gap between ball surfaces (both radii off the centre distance, never below 0) against ships, NPCs, deployables and structures: *built-unproved*, combat.rs surface_gap_between and ship_radius feed turret_aim, the deployable aim and the structure aim; drones.rs aim_of and remote_rep.rs strength use them too; tests a_large_target_is_in_range_by_surface_not_by_centre, surface_gap_matches_the_structure_reading, surface_gap_clamps_at_zero, turret_aim_counts_both_hulls_and_the_fallback, a_drones_aim_is_the_surface_gap, range_and_falloff_scale_the_amount; ewar.rs falloff and the NPC brain still use centre distance; no client scenario yet
-- [ ] An NPC's turret rolls the turret hit chance and hit quality, so rats miss and graze as on TQ: *built-unproved*, combat.rs entity_chance, entity_gun_application and entity_gun_verdict, tests an_entitys_gun_rolls_the_turret_formula_and_a_disruptor_lowers_it, an_entitys_gun_with_tracking_optimal_and_falloff_is_aimed and an_entitys_gun_without_{tracking_speed,optimal_range,falloff}_lands_whole and an_entitys_verdict_reads_its_gun_off_the_loaded_type; seen by hand on 3707965 (19NOV2026): career mission 1's combat log showed 15 misses in 64 rat volleys, 1 to 3 damage a hit (TQ: 27 of 52, about 1.2 to 6.75). A type with no tracking speed, optimal range or falloff still lands every volley whole
 
 </details>
 
@@ -390,7 +392,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Market and wallet</b>: 24 of 34 proved, 10 open</summary>
+<details><summary><b>Market and wallet</b>: 24 of 35 proved, 11 open</summary>
 
 - [x] Market trade between two clients: *client-proved*, fci_market_trade W10
 - [x] The wallet journal's Type column names every entry type, from the content bundle's table: *client-proved*, ledger.rs EntryTypes + content_wallet.py (wallet/entry-types.tsv) with unit tests; a bundle without the file answers by the formula run alone (an empty Type cell past the run); fci_market_trade checks the Type text of two entry types: green 32/32 on 11-15
@@ -419,6 +421,7 @@ Closed by default; each line says how much of the system is proved.
 - [ ] A multi-stack sell is all or nothing on the wallet: a short fee refuses the batch with nothing placed: *built-unproved*, service/market.rs plan_sell/ensure_sell_wallet/apply_sell (single sells and settle_sell/settle_list through sell_one); tests a_multisell_short_on_its_second_fee_places_nothing, a_corp_multisell_short_on_its_second_fee_places_nothing, earlier_proceeds_pay_a_later_fee_and_a_lines_own_do_not, two_lines_of_one_type_share_a_bid_as_if_sold_one_by_one
 - [x] Certificates and ship masteries: *client-proved*, no server code: the client computes them from its own certificates.static and skillMgr2.GetSkills (certificateSvc.py); fci_char_certs; fci_char_certs green 11-07 (regress-1107s1)
 - [x] A GM giveskill, removeskill and givestarterskills make the client refresh its certificates: *client-proved*, giveskill schedules OnServerSkillsChanged with its entry and no forced refresh (the pair raced the client's pooled Reset, fci_upwell_shoot 11-15); removeskill and givestarterskills keep the forced refresh with an empty dict; tests a_giveskill_schedules_its_entry_and_no_forced_refresh, two_quick_giveskills_send_two_entries_and_no_reset, a_removeskill_and_a_starter_reset_schedule_an_empty_skills_changed, the_gm_skill_commands_change_the_map_and_tell_the_client; fci_upwell_shoot green 74/74 and fci_char_certs green 14/14 on the rerun 11-15; fci_char_certs green 11-16 (26/26; 27/27 with the skill granted back before the reset, so the reset moves the certificate): a GM grant lifts a certificate to level 1, /removeskill drops the skill from the client cache and the certificate to 0 with no handler call, /givestarterskills leaves the cache with the count the reply names
+- [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [x] Paragon store (Evermarks) sells ship emblem licences: *client-proved*, tools/content_lp.py heraldry class; content/agents/emblem-prices.tsv (prices by hull group [A]); test_content_lp.py; the bundle sells every licence; fci_emblem buys from lpstore.GetOffers(1000419) and passes 28/28 and 8/8 on 11-15
 - [x] Ship emblem licences owned and shown on the hull: *client-proved*, server emblem.rs (a licence purchase grants an entitlement, gateway GetAll/Display/Clear, GetEnabledCosmetics, slim cosmeticsItems); content_lp.py writes cosmetics/ship-licences.tsv; fci_emblem ran 27/28 on 11-13, GetEnabledCosmetics the one fail (slot and type swapped), fixed; green 28/28 and 8/8 on 11-15
 - [x] Another pilot sees your emblem: *client-proved*, emblem.rs slim source re-sends the flown ship's slim on Display and Clear; fci_emblem's second client reads it; fci_emblem ran 27/28 on 11-13, the one fail fixed; green 28/28 and 8/8 on 11-15

@@ -8,10 +8,10 @@ client bytes. O17: the recipes are per build, one JSON manifest per build in
 [V]/[I] marks, is `out/research/R-PATCH.md`; the operator doc is
 `docs/guides/patcher.md`.
 
-    python3 -I tools/eve_patch.py status     --client DIR
-    python3 -I tools/eve_patch.py verify     --client DIR
-    python3 -I tools/eve_patch.py plan       --client DIR
-    python3 -I tools/eve_patch.py apply      --client DIR [--tier A,P,B,C] [--only B0,B1]
+    python3 -I tools/eve_patch.py status     --client DIR [--server ADDR]
+    python3 -I tools/eve_patch.py verify     --client DIR [--server ADDR]
+    python3 -I tools/eve_patch.py plan       --client DIR [--server ADDR]
+    python3 -I tools/eve_patch.py apply      --client DIR [--server ADDR] [--tier A,P,B,C] [--only B0,B1]
     python3 -I tools/eve_patch.py revert     --client DIR
     python3 -I tools/eve_patch.py launch-env --client DIR [--server ADDR] [--json]
                                              [--check-args "ARGS"]
@@ -718,8 +718,34 @@ def prefs_folder(client):
     return Path(*parts[: i + 1]), folder
 
 
-def prefs_targets(client, explicit):
-    """(existing prefs.ini paths, a path to create when there are none)."""
+def settings_suffix(server):
+    """The client's settings-folder suffix for a server name.
+
+    [V] decompiled utillib.GetClientUniqueFolderName / GetServerNameForSettingsFolder,
+    build 3739102: lowercased, spaces -> `_`, a `*.servers.eveonline.com` name cut
+    to its first label.
+    """
+    name = server.strip().lower().replace(" ", "_")
+    if name.endswith(".servers.eveonline.com"):
+        name = name.split(".", 1)[0]
+    return name
+
+
+def check_server(server):
+    if not re.fullmatch(r"[A-Za-z0-9.\-]+", server) or server.endswith(".") or server.startswith("-"):
+        raise Refuse(f"--server {server!r}: a host name or IPv4 address")
+    return server
+
+
+def prefs_targets(client, explicit, server=None):
+    """(existing prefs.ini paths, a path to create when there are none).
+
+    With `server`, only that server's `<folder>_<suffix>` is looked at; without,
+    any `<folder>_*` is found and `_tranquility` is created.
+    """
+    suffix = settings_suffix(server) if server else None
+    pat_suffix = glob.escape(suffix) if suffix else "*"
+    new_suffix = suffix or "tranquility"
     if explicit:
         return [Path(p) for p in explicit if Path(p).exists()], next(
             (Path(p) for p in explicit if not Path(p).exists()), None
@@ -727,18 +753,46 @@ def prefs_targets(client, explicit):
     win = prefs_windows(client)
     if win is not None:
         root, folder = win
-        found = sorted(Path(p) for p in glob.glob(str(root / (glob.escape(folder) + "_*") / "settings*" / "prefs.ini")))
-        create = None if found else root / f"{folder}_tranquility" / "settings" / "prefs.ini"
+        found = sorted(Path(p) for p in glob.glob(str(root / (glob.escape(folder) + "_" + pat_suffix) / "settings*" / "prefs.ini")))
+        create = None if found else root / f"{folder}_{new_suffix}" / "settings" / "prefs.ini"
         return found, create
     drive_c, folder = prefs_folder(client)
     if drive_c is None:
         return [], None
-    pat = str(drive_c / "users" / "*" / "AppData" / "Local" / "CCP" / "EVE" / f"{glob.escape(folder)}_*" / "settings*" / "prefs.ini")
+    pat = str(drive_c / "users" / "*" / "AppData" / "Local" / "CCP" / "EVE" / f"{glob.escape(folder)}_{pat_suffix}" / "settings*" / "prefs.ini")
     found = sorted(Path(p) for p in glob.glob(pat))
     create = None
-    if not found and (drive_c / "users" / "steamuser").is_dir():
-        create = drive_c / "users" / "steamuser" / "AppData" / "Local" / "CCP" / "EVE" / f"{folder}_tranquility" / "settings" / "prefs.ini"
+    user = None if found else wine_user(drive_c)
+    if user is not None:
+        create = drive_c / "users" / user / "AppData" / "Local" / "CCP" / "EVE" / f"{folder}_{new_suffix}" / "settings" / "prefs.ini"
     return found, create
+
+
+def wine_user(drive_c):
+    """The prefix's own user folder under `drive_c/users`, or None.
+
+    Proton's prefixes have `steamuser`; a plain Wine prefix names the folder
+    after the Unix login. `Public` and the like are never it: with no
+    `steamuser` and no folder for this login, exactly one other folder must
+    be there, or the answer is None (pass --prefs).
+    """
+    users = drive_c / "users"
+    if (users / "steamuser").is_dir():
+        return "steamuser"
+    try:
+        import getpass
+
+        me = getpass.getuser()
+    except (KeyError, OSError, ImportError):
+        me = None
+    if me and (users / me).is_dir():
+        return me
+    try:
+        dirs = [d.name for d in users.iterdir() if d.is_dir() and not d.is_symlink()]
+    except OSError:
+        return None
+    dirs = [d for d in dirs if d.lower() not in ("public", "default", "all users", "default user")]
+    return dirs[0] if len(dirs) == 1 else None
 
 
 # --------------------------------------------------------------------------
@@ -820,12 +874,21 @@ class Ctx:
 def open_ctx(args, need_client=True):
     c = Ctx()
     c.args = args
-    c.client = Path(args.client).resolve() if args.client else None
+    c.server = check_server(args.server) if getattr(args, "server", None) else None
+    client = args.client or os.environ.get("EVE_CLIENT") or None
+    c.client = Path(client).expanduser().resolve() if client else None
     if need_client and c.client is None:
-        raise Refuse("--client DIR is required")
+        raise Refuse("no client folder: --client is empty or missing and $EVE_CLIENT is not set "
+                     "in this terminal. Give the full path, e.g. "
+                     "--client ~/<prefix>/drive_c/CCP/EVE/tq-offline")
     if c.client is not None and not c.client.is_dir():
-        raise Refuse(f"no client directory at {c.client}")
+        raise Refuse(f"no client folder at {c.client}: check the path "
+                     "(it ends in drive_c/CCP/EVE/tq-offline, the copy, not tq)")
     found = read_build(c.client) if c.client else None
+    if c.client is not None and found is None and args.build is None:
+        raise Refuse(f"{c.client} has no readable start.ini: that is not a client folder. "
+                     "--client must be the folder holding start.ini and bin64/ "
+                     "(.../drive_c/CCP/EVE/tq-offline)")
     if args.build is not None and found is not None and str(args.build) != found:
         raise Refuse(f"--build {args.build} but start.ini says build = {found}")
     c.build = str(args.build) if args.build is not None else found
@@ -904,7 +967,7 @@ def make_plan(c, st):
         actions.append(("patch", rel))
         planned.add(rel)
     if "P" in c.tiers and c.m.get("prefs", {}).get("set"):
-        found, create = prefs_targets(c.client, c.args.prefs)
+        found, create = prefs_targets(c.client, c.args.prefs, c.server)
         for p in found:
             data = p.read_bytes()
             ch = {k: v for k, v in c.m["prefs"]["set"].items() if prefs_get(data, k) != v}
@@ -912,6 +975,12 @@ def make_plan(c, st):
                 actions.append(("prefs", p, ch, False))
         if not found and create is not None:
             actions.append(("prefs", create, dict(c.m["prefs"]["set"]), True))
+        elif not found and prefs_folder(c.client)[0] is not None:
+            # A Wine prefix with several user folders: refuse rather than
+            # patch the files and leave prefs.ini (chat TLS, crash upload) out.
+            refusals.append("prefs: no prefs.ini for this install and no single Wine user "
+                            "folder to create it in; pass --prefs PATH "
+                            "(drive_c/users/<you>/AppData/Local/CCP/EVE/<c_...>_tranquility/settings/prefs.ini)")
     return actions, refusals
 
 
@@ -946,9 +1015,9 @@ def check_prefs(c):
     """(ok, lines) for the P tier."""
     if not c.m.get("prefs"):
         return True, []
-    found, _ = prefs_targets(c.client, c.args.prefs)
+    found, _ = prefs_targets(c.client, c.args.prefs, c.server)
     if not found:
-        return False, ["prefs: no prefs.ini found for this install (pass --prefs PATH, or run apply)"]
+        return False, ["prefs: no prefs.ini found for this install (run apply; if apply cannot place it, pass --prefs PATH to both)"]
     ok, lines = True, []
     for p in found:
         data = p.read_bytes()
@@ -1006,6 +1075,42 @@ def check_resfiles(c):
     return ok, lines
 
 
+def cachefolder_check(client):
+    """(ok or None when skipped, lines) for the client's CACHEFOLDER registry value.
+
+    [V] tools/client2-setup.sh's own record: the client reads
+    `HKCU\\Software\\CCP\\EVEONLINE\\CACHEFOLDER`, appends `ResFiles`, and with no value
+    falls back to `C:\\ProgramData\\CCP\\EVE\\SharedCache` (empty). Read only, never written.
+    """
+    drive_c, _ = prefs_folder(client)
+    if drive_c is None:
+        return None, ["cachefolder: skipped (the install is not under a Wine drive_c)"]
+    prefix = drive_c.parent
+    reg = prefix / "user.reg"
+    if not reg.is_file():
+        return None, [f"cachefolder: skipped (no user.reg beside drive_c in {prefix})"]
+    rel = os.path.relpath(Path(os.path.abspath(client)).parent, drive_c)
+    want = "C:\\" + ("" if rel == "." else rel.replace("/", "\\") + "\\")
+    fix = f"WINEPREFIX={prefix} wine reg add 'HKCU\\Software\\CCP\\EVEONLINE' /v CACHEFOLDER /t REG_SZ /d '{want}' /f"
+    value, in_sec = None, False
+    for ln in reg.read_text(errors="replace").splitlines():
+        if ln.startswith("["):
+            in_sec = ln.lower().startswith("[software\\\\ccp\\\\eveonline]")
+        elif in_sec:
+            m = re.match(r'^"CACHEFOLDER"="(.*)"\s*$', ln, re.I)
+            if m:
+                value = m.group(1).replace("\\\\", "\\")
+                break
+    if not value:
+        return False, ["cachefolder: CACHEFOLDER is unset: the client will look in ProgramData and find no ResFiles", f"          fix: {fix}"]
+    if not re.match(r"^[Cc]:\\", value):
+        return False, [f"cachefolder: CACHEFOLDER is {value!r}, not a C:\\ path this check can map", f"          fix: {fix}"]
+    unix = drive_c / value[3:].replace("\\", "/").strip("/")
+    if not (unix / "ResFiles").is_dir():
+        return False, [f"cachefolder: CACHEFOLDER {value} has no ResFiles directory ({unix / 'ResFiles'})", f"          fix: {fix}"]
+    return True, [f"cachefolder: CACHEFOLDER {value} holds ResFiles: ok"]
+
+
 def do_verify(c, st=None, out=print):
     st = st or states(c)
     code = 0
@@ -1033,13 +1138,23 @@ def do_verify(c, st=None, out=print):
             out(("ok   " if ln.endswith(": ok") else "FAIL ") + ln)
         if not ok:
             code = max(code, 1)
+    res_only = False
     if not c.args.no_resfiles:
+        ok, lines = cachefolder_check(c.client)
+        for ln in lines:
+            out(("ok   " if ln.endswith(": ok") else "note " if ok is None else "FAIL " if ln.startswith("cachefolder") else "") + ln)
+        if ok is False:
+            code = max(code, 1)
         ok, lines = check_resfiles(c)
         for ln in lines:
             out(("ok   " if ln.endswith("present") else "FAIL ") + ln)
         if not ok:
+            res_only = code == 0
             code = max(code, 1)
-    out(f"verify: {['ok', 'NOT APPLIED', 'UNKNOWN FILES'][code]} (build {c.build})")
+    if res_only:
+        out(f"verify: INCOMPLETE (resfiles missing: run the launcher's \"download all resources\") (build {c.build})")
+    else:
+        out(f"verify: {['ok', 'NOT APPLIED', 'UNKNOWN FILES'][code]} (build {c.build})")
     return code
 
 
@@ -1067,7 +1182,10 @@ def cmd_status(c):
         print(f"{s['id']:<3} {s['tier']}  {s['state']:<8} backup {s['backup']:<7} {rel}{extra}")
         if tmp_of(s["path"]).exists():
             print(f"         stale {TMP} present (removed by the next apply/revert)")
-    found, create = prefs_targets(c.client, c.args.prefs)
+    _, cl = cachefolder_check(c.client)
+    for ln in cl:
+        print(ln)
+    found, create = prefs_targets(c.client, c.args.prefs, c.server)
     if not found:
         print(f"prefs:    none found{f' (apply creates {create})' if create else ''}")
     for p in found:
@@ -1242,8 +1360,7 @@ def forbidden_arg(arg, forbid):
 
 
 def launch_block(m, server):
-    if not re.match(r"^[A-Za-z0-9.\-]+$", server):
-        raise Refuse(f"--server {server!r}: a host name or IPv4 address")
+    check_server(server)
     launch = m["launch"]
     env = {k: v.replace("{server}", server) for k, v in launch.get("env", {}).items()}
     return {"build": m["build"], "server": server, "env": env,
@@ -1263,6 +1380,8 @@ def cmd_launch_env(c):
         print(json.dumps(blk, indent=1))
         return 0
     print(f"# eve_patch launch-env: build {blk['build']}, server {server}")
+    if c.args.server:
+        print(f"# if you start the client with /server:{server}, pass --server {server} to apply and verify")
     print("# 'env K=V' must be set exactly; 'arg X' must be passed; 'forbid-arg X' must never be.")
     for k, v in blk["env"].items():
         print(f"env {k}={v}")
@@ -1286,7 +1405,7 @@ COMMANDS = {
 def parser():
     ap = argparse.ArgumentParser(prog="eve_patch.py", description=__doc__.splitlines()[0])
     ap.add_argument("command", choices=sorted(COMMANDS))
-    ap.add_argument("--client", help="the install directory (holds start.ini and bin64/)")
+    ap.add_argument("--client", help="the install directory (holds start.ini and bin64/); default $EVE_CLIENT")
     ap.add_argument("--build", help="the build, instead of reading start.ini")
     ap.add_argument("--patches-dir", default=str(PATCHES), help=argparse.SUPPRESS)
     ap.add_argument("--tier", default=DEFAULT_TIERS, help="tiers to apply/verify (default A,P,B,C; C is the code.ccp constants)")
@@ -1295,7 +1414,7 @@ def parser():
     ap.add_argument("--resfiles", help="the ResFiles directory (default: ../ResFiles beside the install)")
     ap.add_argument("--no-resfiles", action="store_true", help="skip the ResFiles completeness check")
     ap.add_argument("--allow-real", action="store_true", help="allow writing an install named tq")
-    ap.add_argument("--server", help="launch-env: our server address (default from the manifest)")
+    ap.add_argument("--server", help="our server address (revert ignores it and reverts every prefs.ini it finds): launch-env (default from the manifest); apply/verify/plan/status pick that server's settings folder (default tranquility)")
     ap.add_argument("--json", action="store_true", help="launch-env: JSON instead of lines")
     ap.add_argument("--check-args", help="launch-env: exit 3 if this argument string holds a forbidden arg")
     return ap

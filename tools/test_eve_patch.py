@@ -1018,6 +1018,176 @@ class WindowsPrefs(unittest.TestCase):
             self.assertEqual(ep.prefs_targets("C:\\CCP\\EVE\\tq", None), ([], None))
 
 
+class WinePrefs(unittest.TestCase):
+    """Where apply creates prefs.ini in a Wine prefix that has none yet."""
+
+    def prefix(self, t, *users):
+        drive_c = pathlib.Path(t) / "pfx" / "drive_c"
+        for u in users:
+            (drive_c / "users" / u).mkdir(parents=True)
+        client = drive_c / "CCP" / "EVE" / "tq-offline"
+        client.mkdir(parents=True)
+        return drive_c, client
+
+    def target(self, drive_c, user):
+        return drive_c / "users" / user / "AppData" / "Local" / "CCP" / "EVE" / "c_ccp_eve_tq-offline_tranquility" / "settings" / "prefs.ini"
+
+    def test_a_proton_prefix_uses_steamuser(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "steamuser", "Public", "alice")
+            self.assertEqual(ep.prefs_targets(str(client), None), ([], self.target(drive_c, "steamuser")))
+
+    def test_a_plain_wine_prefix_uses_the_login_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "Public", "alice", "bob")
+            with mock.patch("getpass.getuser", return_value="alice"):
+                self.assertEqual(ep.prefs_targets(str(client), None)[1], self.target(drive_c, "alice"))
+
+    def test_one_user_folder_besides_public_is_the_one(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "Public", "carol")
+            with mock.patch("getpass.getuser", return_value="someone-else"):
+                self.assertEqual(ep.prefs_targets(str(client), None)[1], self.target(drive_c, "carol"))
+
+    def test_two_candidates_and_no_login_folder_is_no_guess(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "Public", "carol", "dave")
+            with mock.patch("getpass.getuser", return_value="someone-else"):
+                self.assertEqual(ep.prefs_targets(str(client), None), ([], None))
+
+    def test_getpass_failing_falls_through_to_the_single_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "public", "carol")
+            with mock.patch("getpass.getuser", side_effect=OSError("no login name")):
+                self.assertEqual(ep.prefs_targets(str(client), None)[1], self.target(drive_c, "carol"))
+
+    def test_a_symlinked_folder_is_not_a_candidate(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "Public", "carol")
+            (drive_c / "users" / "link").symlink_to(drive_c / "users" / "carol")
+            with mock.patch("getpass.getuser", return_value="someone-else"):
+                self.assertEqual(ep.prefs_targets(str(client), None)[1], self.target(drive_c, "carol"))
+
+    def test_no_users_folder_is_no_guess(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t)
+            self.assertEqual(ep.prefs_targets(str(client), None), ([], None))
+
+    def test_an_existing_prefs_file_wins_over_creating_one(self):
+        with tempfile.TemporaryDirectory() as t:
+            drive_c, client = self.prefix(t, "Public", "carol")
+            p = self.target(drive_c, "carol")
+            p.parent.mkdir(parents=True)
+            p.write_bytes(b"a=1")
+            self.assertEqual(ep.prefs_targets(str(client), None), ([p], None))
+
+
+class ServerSettingsFolder(Base):
+    """`--server` picks the `<folder>_<suffix>` settings folder the client reads."""
+
+    def server_prefs(self, suffix):
+        return self.drive_c / "users" / "steamuser" / "AppData" / "Local" / "CCP" / "EVE" / f"c_ccp_eve_fake-offline_{suffix}" / "settings" / "prefs.ini"
+
+    def test_suffix_rule(self):
+        for name, want in (("Tranquility", "tranquility"), ("127.0.0.1", "127.0.0.1"),
+                           ("My Server", "my_server"), ("tranquility.servers.eveonline.com", "tranquility")):
+            self.assertEqual(ep.settings_suffix(name), want)
+
+    def test_apply_with_server_creates_that_servers_prefs(self):
+        code, out = self.cmd("apply", "--server", "127.0.0.1")
+        self.assertEqual(code, 0, out)
+        p = self.server_prefs("127.0.0.1")
+        self.assertEqual(p.read_bytes(), b"breakpadUpload=0\r\nsentry_io_dsn=http://0@127.0.0.1:9/0\r\n")
+        # the tranquility file is not touched
+        self.assertEqual(self.prefs.read_bytes(), b"windowed=1\r\nbreakpadUpload=1")
+        self.assertEqual(self.cmd("verify", "--server", "127.0.0.1")[0], 0)
+
+    def test_verify_with_server_fails_when_only_tranquility_has_prefs(self):
+        self.assertEqual(self.cmd("apply")[0], 0)
+        self.assertEqual(self.cmd("verify")[0], 0)
+        code, out = self.cmd("verify", "--server", "127.0.0.1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no prefs.ini found", out)
+
+    def test_bad_server_is_refused(self):
+        self.assertEqual(self.cmd("verify", "--server", "a b;c")[0], 2)
+
+    def test_resfiles_only_gap_is_incomplete(self):
+        self.assertEqual(self.cmd("apply")[0], 0)
+        (self.client.parent / "ResFiles" / "ab" / "x").unlink()
+        code, out = self.cmd("verify")
+        self.assertEqual(code, 1)
+        self.assertIn("verify: INCOMPLETE", out)
+        self.assertNotIn("NOT APPLIED", out)
+
+
+class CacheFolder(Base):
+    """verify reads the prefix's CACHEFOLDER (invented user.reg) and never writes it."""
+
+    def reg(self, body):
+        r = self.drive_c.parent / "user.reg"
+        r.write_text(body)
+        return r
+
+    def applied(self):
+        self.assertEqual(self.cmd("apply")[0], 0)
+
+    SEC = '[Software\\\\CCP\\\\EVEONLINE] 1700000000\n#time=1\n"CACHEFOLDER"="%s"\n\n[Other]\n"x"="1"\n'
+
+    def test_set_and_holding_resfiles_passes(self):
+        self.applied()
+        self.reg(self.SEC % "C:\\\\CCP\\\\EVE\\\\")
+        code, out = self.cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("holds ResFiles: ok", out)
+
+    def test_unset_fails_with_the_exact_fix(self):
+        self.applied()
+        reg = self.reg('[Other]\n"x"="1"\n')
+        before = reg.read_bytes()
+        code, out = self.cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("CACHEFOLDER is unset", out)
+        self.assertIn(f"WINEPREFIX={self.drive_c.parent} wine reg add 'HKCU\\Software\\CCP\\EVEONLINE' /v CACHEFOLDER /t REG_SZ /d 'C:\\CCP\\EVE\\' /f", out)
+        self.assertEqual(reg.read_bytes(), before)
+
+    def test_a_folder_without_resfiles_fails(self):
+        self.applied()
+        (self.drive_c / "empty").mkdir()
+        self.reg(self.SEC % "C:\\\\empty\\\\")
+        code, out = self.cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("has no ResFiles directory", out)
+
+    def test_no_user_reg_is_a_note_not_a_failure(self):
+        self.applied()
+        code, out = self.cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("cachefolder: skipped", out)
+
+    def test_status_shows_it(self):
+        self.reg('[Other]\n"x"="1"\n')
+        self.assertIn("CACHEFOLDER is unset", self.cmd("status")[1])
+
+
+class ServerArgChecks(Base):
+    def test_strict_server_names(self):
+        for bad in ("127.0.0.1\n", "a.b.", "-x", "a b"):
+            with self.assertRaises(ep.Refuse, msg=repr(bad)):
+                ep.check_server(bad)
+        self.assertEqual(ep.check_server("127.0.0.1"), "127.0.0.1")
+
+    def test_launch_env_hint_only_with_server(self):
+        self.assertNotIn("pass --server", self.cmd("launch-env")[1])
+        self.assertIn("if you start the client with /server:10.1.2.3, pass --server 10.1.2.3 to apply and verify",
+                      self.cmd("launch-env", "--server", "10.1.2.3")[1])
+
+    def test_revert_ignores_server(self):
+        self.assertEqual(self.cmd("apply")[0], 0)
+        self.assertEqual(self.cmd("revert", "--server", "127.0.0.1")[0], 0)
+        self.assertEqual(self.prefs.read_bytes(), b"windowed=1\r\nbreakpadUpload=1\r\n")
+
+
 class AuthorRehash(unittest.TestCase):
     """locate --merge rehashes B0 and P0 (invented bytes only)."""
 
