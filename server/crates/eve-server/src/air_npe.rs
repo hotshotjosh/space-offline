@@ -2528,21 +2528,12 @@ mod tests {
         assert_eq!(crate::logoff_spot::get(&reg, PILOT), None, "not moved");
     }
 
-    /// The creation mark is spent by the first selection, whatever it asks.
-    #[test]
-    fn the_creation_mark_is_spent_by_the_first_selection() {
-        let mut runs = Runs::default();
-        runs.created.insert(990_001);
-        assert!(runs.created.remove(&990_001));
-        assert!(
-            !runs.created.remove(&990_001),
-            "a second selection finds none"
-        );
-    }
-
     /// **The clean-up takes only hulls the tutorial made.** An empty hull in
     /// the pilot's own pocket that this character's runs did not record (their
-    /// own ship, or another pilot's in a shared lane) stays.
+    /// own ship, or another pilot's in a shared lane) stays. The positive
+    /// control, a recorded hull cleared, writes the module's delta kind, so
+    /// it runs with the module installed (`tests/air_npe_entry.rs`), as does
+    /// creation followed by selection.
     #[test]
     fn clearing_the_pocket_leaves_a_hull_the_tutorial_did_not_make() {
         const PILOT: i64 = 1_000_001;
