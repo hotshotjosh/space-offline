@@ -256,6 +256,13 @@ usage: eve-server [options]
   --max-accounts N   with --world-accounts: a human sign-up is refused once
                      the world holds N human accounts (default 500; 0 is
                      unlimited). Listeners with botnames=on are exempt.
+  --image-server ADDR  a portrait image server on ADDR (off by default;
+                     e.g. 127.0.0.1:26080), advertised to every client at
+                     login as its imageserverurl. Plain HTTP with no login:
+                     bind a public address only to serve other hosts.
+  --image-url URL    the URL clients are told (default http://ADDR/).
+  --portraits DIR    the image server's pictures, <charID>_<size>.jpg
+                     (default: portraits/ beside the world file).
   --concord          CONCORD answers a high-sec crime: a squad, a warp
   --no-concord       refusal, a dock and gate refusal (the default), or
                      none of it (--no-concord, a CONCORD-free world).
@@ -433,6 +440,9 @@ pub const CORE_FLAGS: &[&str] = &[
     "--admin",
     "--signups-per-hour",
     "--max-accounts",
+    "--image-server",
+    "--image-url",
+    "--portraits",
     "--concord",
     "--no-concord",
     "--no-undock-invuln",
@@ -659,6 +669,9 @@ fn build(plan: &Assembled, args: Vec<String>) -> Result<Built, String> {
         crate::account_book::SIGNUPS_PER_HOUR,
         crate::account_book::MAX_ACCOUNTS,
     );
+    let mut image_server: Option<std::net::SocketAddr> = None;
+    let mut image_url: Option<String> = None;
+    let mut portraits: Option<PathBuf> = None;
     let mut concord = true;
     let mut undock_invuln = true;
     let mut dev = false;
@@ -763,6 +776,15 @@ fn build(plan: &Assembled, args: Vec<String>) -> Result<Built, String> {
                 let v = value("--max-accounts")?;
                 signup_limits.1 = v.parse().map_err(|e| format!("--max-accounts {v}: {e}"))?;
             }
+            "--image-server" => {
+                let v = value("--image-server")?;
+                image_server = Some(
+                    v.parse()
+                        .map_err(|e| format!("--image-server {v}: not an address ({e})"))?,
+                );
+            }
+            "--image-url" => image_url = Some(value("--image-url")?),
+            "--portraits" => portraits = Some(PathBuf::from(value("--portraits")?)),
             "--concord" => concord = true,
             "--no-concord" => concord = false,
             "--no-undock-invuln" => undock_invuln = false,
@@ -1095,6 +1117,11 @@ fn build(plan: &Assembled, args: Vec<String>) -> Result<Built, String> {
         crate::econ_scale::EconScale::from_cli([0, 1, 2, 3, 4].map(|i| econ_flags[i].as_deref()))?;
     config.bot_control = crate::bot_control::dir_for(bot_control, config.world_file.as_deref());
     config.admin = admin;
+    config.image_server = image_server;
+    // The client appends `Character/<id>_<size>.jpg` to the URL, so it
+    // must end in `/`; one given without gets it.
+    config.image_url = image_url.map(with_trailing_slash);
+    config.portraits = portraits;
     // **Validated here, and a bad name is fatal.**
     //
     // The temptation is to fall back to the ordinary blob on a name we
@@ -1250,10 +1277,11 @@ fn run_ready(ready: Ready) -> Result<(), String> {
     Ok(())
 }
 
-/// One `--character` spec: `NAME` or `NAME,bot`. **The bot marker is the
-/// spec's flag, never the name** (ruling 2): `Bot Alice` is a human, and a
-/// bot's name carries no trace of the flag. A comma never occurs in an EVE
-/// character name, so it cannot be part of one.
+/// `--image-url` with the `/` the client needs before `Character/...`.
+fn with_trailing_slash(url: String) -> String {
+    if url.ends_with('/') { url } else { url + "/" }
+}
+
 /// The status file: the one `--status` names, else `out/live/status.tsv`
 /// for a kept world, else none. A deployment whose working directory is
 /// read-only (deploy/entrypoint.sh) names a path under its data volume.
@@ -1261,6 +1289,10 @@ fn resolve_status_file(named: Option<PathBuf>, world: Option<&Path>) -> Option<P
     named.or_else(|| world.map(|_| PathBuf::from("out/live/status.tsv")))
 }
 
+/// One `--character` spec: `NAME` or `NAME,bot`. **The bot marker is the
+/// spec's flag, never the name** (ruling 2): `Bot Alice` is a human, and a
+/// bot's name carries no trace of the flag. A comma never occurs in an EVE
+/// character name, so it cannot be part of one.
 fn character_spec(spec: &str) -> Result<CharacterSpec<'_>, String> {
     let mut parts = spec.split(',');
     let name = parts.next().unwrap_or_default();
@@ -1519,6 +1551,20 @@ mod tests {
             Some(PathBuf::from("out/live/status.tsv"))
         );
         assert_eq!(resolve_status_file(None, None), None);
+    }
+
+    /// `--image-url` gets the `/` the client needs before `Character/...`,
+    /// and one already there is kept as it is.
+    #[test]
+    fn an_image_url_without_a_slash_gets_one() {
+        assert_eq!(
+            with_trailing_slash("http://h:26080".into()),
+            "http://h:26080/"
+        );
+        assert_eq!(
+            with_trailing_slash("http://h:26080/".into()),
+            "http://h:26080/"
+        );
     }
 
     /// The probe is happy with the real server and unhappy with nothing, or
