@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 374) · **95% built** (357 of 374) · 1 parked, not counted.
+**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 
@@ -14,6 +14,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ### 3.1 Prove what landed
 
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [ ] Rig sets: a synchronizer's bonus scales with the faction modules fitted beside it: *built-unproved*, no server code: the engine takes the chain from the bundle; dogma.rs tests a_rig_set_counts_faction_modules_and_scales_the_synchronizer, a_rig_set_counter_is_passive_and_its_bonus_needs_the_rig_online; fci_rig_set (written, not yet run on 3707965: the client's gun damageMultiplier rises with the rig and with a third faction module; the client's dogma top speed against the ego ball during an Aberrant burst); [I] the chain is exact against the client, falsified by fci_rig_set or the fitting window showing another damage figure; the scenario's item names are [A]
 - [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [ ] Info-window calls answered: employment history pair, pending auto-kicks, agent solar system, alpha injection time, GetWarsByOwners with a set, single-item open check: *built-unproved*, service/corp.rs, base.rs, agents.rs, inventory.rs, war.rs owner_ids_arg; fci_wire_calls written, not yet run
@@ -163,8 +164,6 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 - [ ] The public gateway (h2c) holds up against a slow or hostile peer: *built-unproved*, gateway.rs: frames split at the peer's max frame size, flow-control windows with held-DATA caps, at most 100 streams (#226); writes run against a deadline, a failed write drops the connection from the hub, publish drops the hub lock before writing (#229); in-process tests; publish only enqueues to a bounded per-connection outbox drained by the connection's own writer thread, joined when the connection ends (#233); at most 64 connections, 4 per address off loopback (an IPv6 /64 counts as one), and a connection with no served request yet is PINGed and closed when it answers none (#296)
 - [ ] The public gateway serves a pilot only while the owning account has that pilot selected in a live session: *built-unproved*, gateway_auth.rs (a pilot is answered only while a live session of the account that may play it exists, only when the account the request claims is that session's, only to a peer at the address that session's game connection came from (loopback addresses count as one, a global IPv6 address by its /64), and only to the client process that asked first, which another process at that address claiming the account may replace only once the first has no gateway connection open and has been silent for 30 s, unbinding the old connection's notices; a pilot-less request only from the client process pinned to a live pilot of the account it claims; else 403; a connection's notice binding ends with its session; every refusal is decided under the world read lock); in-process tests; fci_plex_vault checks the server log; no credential or encryption on the gateway, the rule is stated in the unpublished remote-clients note
-- [ ] The character creator's doll is kept and served back: the character sheet shows the pilot's 3D avatar: *built-unproved*, paperdoll.rs (delta kind pdoll; paperDollServer GetPaperDollData, GetPaperDollDataBatch, GetPaperDollPortraitDataFor; charInfo and portraitInfo are kept only in the doll's shape and rebuilt from it, and a kept row is checked again when read; sculpt weights None -> 0.0); tests a_well_formed_doll_is_kept_and_served, missing_sculpt_weights_are_served_as_zero, a_char_info_of_another_shape_is_refused, a_portrait_info_of_another_shape_is_refused, a_kept_row_of_another_shape_is_not_served; seen by hand on 3707965 (19NOV2026): the character sheet renders the avatar. The 2D portrait comes from the image server (images.rs, opt-in), not from this doll; the scene-portrait fallback needs ROLE_PROGRAMMER; the row shape is the one two creator dolls showed, a doll of another shape is refused and logged [A]
-- [ ] Character portraits on the select screen, NEOCOM and chat from a local image server (opt-in --image-server): *built-unproved*, images.rs (GET /Character/<id>_<size>.jpg from --portraits; imageserverurl pushed at login through machoNet.OnGlobalConfigUpdated; at most 16 connections at once, one more closed unanswered; the request head within 4 KiB and 10 s); tests only_the_portrait_path_shape_is_accepted, the_exact_size_wins_else_the_largest, a_request_gets_the_file_or_404, an_overlong_head_is_refused, connections_past_the_cap_are_closed_unanswered, loopback the_image_server_url_follows_the_session_and_serves_the_portrait (and every other loopback test unchanged without the flag); seen by hand on 3707965 (19NOV2026): a dev character's portrait on the select screen. Renders nothing: a picture must already exist in --portraits; pointing it at the client's cache/Pictures/Characters serves the character creator's own snapshot [A]
 - [ ] Client kit and hosted server tools: *built-unproved*, tools/client-kit.sh, tools/client-setup.sh; no dry run. Hosting is issue 141
 - [ ] Client kit dry run end to end: *built-unproved*, #180 dry run in --network none containers on a synthetic install: kit built, unpacked, check and copy, remote listener up, probe login and sign-up; fixed the tunnel script mode, the recovery order (never advising rm of the only pinned copy) and the pin-failure output (the unpublished remote-clients note "Dry run (#180)"); the real client patch, tunnel, jail relay and a real client connecting are left for the owner
 - [ ] No-jail route for Windows remote players: *missing*, the always-jailed rule stands until a census proves it
@@ -195,9 +194,9 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 | system | proved | built | part | missing | unknown |
 |---|--:|--:|--:|--:|--:|
-| Login and sessions | 9 | 4 | 0 | 0 | 0 |
+| Login and sessions | 9 | 2 | 0 | 0 | 0 |
 | Space and movement | 14 | 1 | 0 | 1 | 0 |
-| Combat | 31 | 11 | 0 | 0 | 0 |
+| Combat | 31 | 12 | 0 | 0 | 0 |
 | Fitting and ships | 13 | 8 | 0 | 0 | 0 |
 | Modules | 13 | 4 | 0 | 0 | 0 |
 | Market and wallet | 24 | 11 | 0 | 0 | 0 |
@@ -217,20 +216,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ## Tracking TQ
 
-TQ build **3739102 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
+TQ build **3857798 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
 
 | build | tier | login lag (h) | build lag (h) |
 |---|---|--:|--:|
+| 3857798 | T3 | 0.2 | - |
 | 3739102 | T3 | 0.5 | - |
 | 3731714 | T1 | 0.3 | - |
 | 3720952 | T2 | 2.3 | 2.3 |
 | 3707965 | T2 | - | - |
-| 3670638 | T0 | 0.2 | 0.2 |
 
 Median build lag per tier: T0 0.2 h (1), T2 2.3 h (1).
 Pin drift: 0 builds served since the last re-pin.
 
-Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102.
+Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102, 3857798.
 
 ## Client regression waves
 
@@ -260,7 +259,7 @@ A wave is one run of `tools/client-ci/regress.list` against real clients. Compar
 
 Closed by default; each line says how much of the system is proved.
 
-<details><summary><b>Login and sessions</b>: 9 of 13 proved, 4 open</summary>
+<details><summary><b>Login and sessions</b>: 9 of 11 proved, 2 open</summary>
 
 - [x] Log in and reach space; every scenario depends on this: *client-proved*, fci_reads W10; ballpark_smoke W11
 - [x] Two clients at once, each seen in the station guest list: *client-proved*, lobby_guests W8
@@ -273,8 +272,6 @@ Closed by default; each line says how much of the system is proved.
 - [x] Delete a character: *client-proved*, fci_char_delete W10. Wait is a world setting (1 hour default, 0 in CI); deleted characters keep assets, orders and name
 - [ ] The public gateway (h2c) holds up against a slow or hostile peer: *built-unproved*, gateway.rs: frames split at the peer's max frame size, flow-control windows with held-DATA caps, at most 100 streams (#226); writes run against a deadline, a failed write drops the connection from the hub, publish drops the hub lock before writing (#229); in-process tests; publish only enqueues to a bounded per-connection outbox drained by the connection's own writer thread, joined when the connection ends (#233); at most 64 connections, 4 per address off loopback (an IPv6 /64 counts as one), and a connection with no served request yet is PINGed and closed when it answers none (#296)
 - [ ] The public gateway serves a pilot only while the owning account has that pilot selected in a live session: *built-unproved*, gateway_auth.rs (a pilot is answered only while a live session of the account that may play it exists, only when the account the request claims is that session's, only to a peer at the address that session's game connection came from (loopback addresses count as one, a global IPv6 address by its /64), and only to the client process that asked first, which another process at that address claiming the account may replace only once the first has no gateway connection open and has been silent for 30 s, unbinding the old connection's notices; a pilot-less request only from the client process pinned to a live pilot of the account it claims; else 403; a connection's notice binding ends with its session; every refusal is decided under the world read lock); in-process tests; fci_plex_vault checks the server log; no credential or encryption on the gateway, the rule is stated in the unpublished remote-clients note
-- [ ] The character creator's doll is kept and served back: the character sheet shows the pilot's 3D avatar: *built-unproved*, paperdoll.rs (delta kind pdoll; paperDollServer GetPaperDollData, GetPaperDollDataBatch, GetPaperDollPortraitDataFor; charInfo and portraitInfo are kept only in the doll's shape and rebuilt from it, and a kept row is checked again when read; sculpt weights None -> 0.0); tests a_well_formed_doll_is_kept_and_served, missing_sculpt_weights_are_served_as_zero, a_char_info_of_another_shape_is_refused, a_portrait_info_of_another_shape_is_refused, a_kept_row_of_another_shape_is_not_served; seen by hand on 3707965 (19NOV2026): the character sheet renders the avatar. The 2D portrait comes from the image server (images.rs, opt-in), not from this doll; the scene-portrait fallback needs ROLE_PROGRAMMER; the row shape is the one two creator dolls showed, a doll of another shape is refused and logged [A]
-- [ ] Character portraits on the select screen, NEOCOM and chat from a local image server (opt-in --image-server): *built-unproved*, images.rs (GET /Character/<id>_<size>.jpg from --portraits; imageserverurl pushed at login through machoNet.OnGlobalConfigUpdated; at most 16 connections at once, one more closed unanswered; the request head within 4 KiB and 10 s); tests only_the_portrait_path_shape_is_accepted, the_exact_size_wins_else_the_largest, a_request_gets_the_file_or_404, an_overlong_head_is_refused, connections_past_the_cap_are_closed_unanswered, loopback the_image_server_url_follows_the_session_and_serves_the_portrait (and every other loopback test unchanged without the flag); seen by hand on 3707965 (19NOV2026): a dev character's portrait on the select screen. Renders nothing: a picture must already exist in --portraits; pointing it at the client's cache/Pictures/Characters serves the character creator's own snapshot [A]
 
 </details>
 
@@ -299,7 +296,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Combat</b>: 31 of 42 proved, 11 open</summary>
+<details><summary><b>Combat</b>: 31 of 43 proved, 12 open</summary>
 
 - [x] Turrets hit and miss by the client's formula: *client-proved*, fci_doc_0 W10
 - [x] A gun stops when its target is gone: *client-proved*, fci_engine_fix W10
@@ -319,6 +316,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] CONCORD answers shooting the law: *client-proved*, fci_concord W10
 - [ ] Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null: *built-unproved*, concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused
 - [ ] Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null: *built-unproved*, concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [x] Implants: *client-proved*, fci_implants W10
 - [x] Kill reports: *client-proved*, fci_c6b W10, fci_rel_fix W10, fci_review_fix W10
 - [x] Security status and the outlaw's dock refusal: *client-proved*, fci_secstatus W10

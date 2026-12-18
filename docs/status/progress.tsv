@@ -48,6 +48,7 @@ Combat	Ship death drop chance by area of space, as the client's rule (wormhole, 
 Combat	CONCORD answers shooting the law	client-proved	fci_concord W10			
 Combat	Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null	built-unproved	concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused	#254	3.3	
 Combat	Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null	built-unproved	concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free	#255	3.3	
+Combat	A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo)	built-unproved	service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads	#319	3.1	
 Combat	Implants	client-proved	fci_implants W10			
 Combat	Kill reports	client-proved	fci_c6b W10, fci_rel_fix W10, fci_review_fix W10			
 Combat	Security status and the outlaw's dock refusal	client-proved	fci_secstatus W10			

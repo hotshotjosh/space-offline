@@ -157,7 +157,16 @@ pub(crate) fn dispatch(reg: &mut Registry, req: &Request<'_>) -> Result<PyValue,
             // it was safe only for as long as we ignored the argument: the
             // actor is always in the roster, so the branch never fired.
             // Honouring the id is what makes it reachable.
-            "GetPublicInfo" => {
+            //
+            // `GetCurrentOrganizationInfo(charID)` is the same question, new
+            // in build 3857798 **[V]** (the T3.2 read of #319): crimewatch's
+            // `GetSlimItemDataForCharID` asks it instead of `GetPublicInfo`
+            // and reads only `corporationID`, `warFactionID` and
+            // `allianceID`, unguarded, so it gets this same KeyVal. Older
+            // builds never ask it. **[A]** those three keys are all it needs;
+            // falsified by an AttributeError on that path in a 3857798
+            // client's log.
+            "GetPublicInfo" | "GetCurrentOrganizationInfo" => {
                 // The argument, falling back to the actor. A non-integer
                 // argument is treated as absent rather than refused: the
                 // callers above all pass a bare id, so anything else is a
