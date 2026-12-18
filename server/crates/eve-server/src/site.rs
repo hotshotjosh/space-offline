@@ -836,6 +836,11 @@ pub const KEY_DUN_ID: &str = "dunID";
 pub const KEY_DUN_POSITION: &str = "dunPosition";
 pub const KEY_DUN_ROTATION: &str = "dunRotation";
 
+/// An object's dun keys. `dunRotation` passes the catalogue row's yaw, pitch
+/// and roll through as stored: that pass-through is our choice, and the test
+/// checks it as such. **[A]** the client reads the three in that order and
+/// unit; falsified by a rotated catalogue object the client draws turned the
+/// wrong way.
 fn dun_pairs(w: &Registry, item_id: i64, dun_object: i64) -> Vec<(&'static str, PyValue)> {
     let Some(dungeon_id) = w.ext::<Sites>().of_item(item_id).map(|i| i.dungeon_id) else {
         return Vec::new();
