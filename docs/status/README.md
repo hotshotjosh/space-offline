@@ -1,6 +1,6 @@
 # Status of the reimplementation
 
-**62% proved** (232 of 374) · **95% built** (357 of 374) · 1 parked, not counted.
+**62% proved** (232 of 373) · **95% built** (356 of 373) · 1 parked, not counted.
 
 Latest client wave: **11**, 135 of 136 passed (full).
 
@@ -14,6 +14,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ### 3.1 Prove what landed
 
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [ ] Rig sets: a synchronizer's bonus scales with the faction modules fitted beside it: *built-unproved*, no server code: the engine takes the chain from the bundle; dogma.rs tests a_rig_set_counts_faction_modules_and_scales_the_synchronizer, a_rig_set_counter_is_passive_and_its_bonus_needs_the_rig_online; fci_rig_set (written, not yet run on 3707965: the client's gun damageMultiplier rises with the rig and with a third faction module; the client's dogma top speed against the ego ball during an Aberrant burst); [I] the chain is exact against the client, falsified by fci_rig_set or the fitting window showing another damage figure; the scenario's item names are [A]
 - [ ] A GM /giveskill all [level] raises every skill to a level (default 5, 1 to 5) on any world, not only a --dev one: *built-unproved*, slash.rs giveskill_all: the bundle's whole skill table (the set /devskills all5 uses), never lowers a trained level, told as a bulk change (forced refresh and an empty skills-changed dict, as /givestarterskills) and to dogma by a brain update; level clamped 1..5; tests giveskill_all_puts_every_skill_at_five_on_a_normal_world, giveskill_all_takes_a_level_and_never_lowers_one, giveskill_all_with_nothing_to_raise_pushes_nothing, giveskill_all_clamps_its_level_to_one_through_five, giveskill_all_refuses_a_bad_level; no client run yet
 - [ ] Info-window calls answered: employment history pair, pending auto-kicks, agent solar system, alpha injection time, GetWarsByOwners with a set, single-item open check: *built-unproved*, service/corp.rs, base.rs, agents.rs, inventory.rs, war.rs owner_ids_arg; fci_wire_calls written, not yet run
@@ -163,8 +164,6 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 - [ ] The public gateway (h2c) holds up against a slow or hostile peer: *built-unproved*, gateway.rs: frames split at the peer's max frame size, flow-control windows with held-DATA caps, at most 100 streams (#226); writes run against a deadline, a failed write drops the connection from the hub, publish drops the hub lock before writing (#229); in-process tests; publish only enqueues to a bounded per-connection outbox drained by the connection's own writer thread, joined when the connection ends (#233); at most 64 connections, 4 per address off loopback (an IPv6 /64 counts as one), and a connection with no served request yet is PINGed and closed when it answers none (#296)
 - [ ] The public gateway serves a pilot only while the owning account has that pilot selected in a live session: *built-unproved*, gateway_auth.rs (a pilot is answered only while a live session of the account that may play it exists, only when the account the request claims is that session's, only to a peer at the address that session's game connection came from (loopback addresses count as one, a global IPv6 address by its /64), and only to the client process that asked first, which another process at that address claiming the account may replace only once the first has no gateway connection open and has been silent for 30 s, unbinding the old connection's notices; a pilot-less request only from the client process pinned to a live pilot of the account it claims; else 403; a connection's notice binding ends with its session; every refusal is decided under the world read lock); in-process tests; fci_plex_vault checks the server log; no credential or encryption on the gateway, the rule is stated in the unpublished remote-clients note
-- [ ] AIR new-player experience run from the client's node graphs, off by default (--air-npe): a new character who keeps the tutorial at creation starts it in the scene-1.1 void pocket, and the server master graph, scene subgraphs, client graph messages, checkpoints, rewards (item, skill, SP, ISK), the 1.4 salvage site and the 2.1 mining site run: *built-unproved*, node_graph/{data,engine,value}.rs (the runtime, unit tests on invented graphs); air_npe.rs (module: bundle table, run slot, delta kind airnpe, tick stage, node_graph service, GM-only /airnpe, the --air-npe switch; tests incl. the_tutorial_is_off_unless_the_server_was_started_with_air_npe); tools/content_nodegraphs.py; SelectCharacterID reads the charID and skipTutorial keywords (loopback test); played by hand on V24.02 builds through scene 2.5 (19NOV2026), with the fixes since split into #297, #298, #304 to #309 in the tree; not in a scenario. Without --air-npe nothing changes for a player. Some scenes need the split PRs: the 1.2 lock and fire #297 and #298, the 2.1 ore lock #306, the 2.1 loot and dock notices #297; scene 2.5 runs only while the Act 2 storyline is the info panel's expanded mission [V client]; two pilots whose ids differ by a multiple of 1000 share a void pocket [A]
-- [ ] Career Program achievements: a career agent's turned-in missions count toward its NPE career achievement, reach milestones and pay their rewards through the gateway, off by default (--air-npe): *built-unproved*, achievements.rs (bundle achievements/agent-missions.tsv from tools/content_achievements.py, which reads only EVE_ACHIEVEMENTS_BIN or out/cdn/achievements; gateway arm, four notices, mission hook, all behind --air-npe); unit tests on invented definitions and missions; test_content_achievements.py (definitions 1.7.3 SET and 1.8.0 cumulative); seen by hand on 3707965 (19NOV2026): the first career milestone listed and paid, scene 2.5.01 went on. OPEN: with the 1.8.0 definitions a client draws the career group EMPTY, every subcategory too, with 62 rows served (measured 23NOV2026); the ISK and item rewards add currency to a closed economy, an owner decision; SP and title rewards are not paid
 - [ ] Client kit and hosted server tools: *built-unproved*, tools/client-kit.sh, tools/client-setup.sh; no dry run. Hosting is issue 141
 - [ ] Client kit dry run end to end: *built-unproved*, #180 dry run in --network none containers on a synthetic install: kit built, unpacked, check and copy, remote listener up, probe login and sign-up; fixed the tunnel script mode, the recovery order (never advising rm of the only pinned copy) and the pin-failure output (the unpublished remote-clients note "Dry run (#180)"); the real client patch, tunnel, jail relay and a real client connecting are left for the owner
 - [ ] No-jail route for Windows remote players: *missing*, the always-jailed rule stands until a census proves it
@@ -197,7 +196,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 |---|--:|--:|--:|--:|--:|
 | Login and sessions | 9 | 2 | 0 | 0 | 0 |
 | Space and movement | 14 | 1 | 0 | 1 | 0 |
-| Combat | 31 | 11 | 0 | 0 | 0 |
+| Combat | 31 | 12 | 0 | 0 | 0 |
 | Fitting and ships | 13 | 8 | 0 | 0 | 0 |
 | Modules | 13 | 4 | 0 | 0 | 0 |
 | Market and wallet | 24 | 11 | 0 | 0 | 0 |
@@ -208,7 +207,7 @@ Latest client wave: **11**, 135 of 136 passed (full).
 | Sovereignty | 7 | 6 | 1 | 0 | 0 |
 | Upwell structures | 13 | 4 | 2 | 1 | 0 |
 | Factional warfare | 3 | 6 | 1 | 0 | 0 |
-| Missions and exploration | 37 | 9 | 0 | 0 | 0 |
+| Missions and exploration | 37 | 7 | 0 | 0 | 0 |
 | Tools and remote clients | 11 | 8 | 2 | 2 | 0 |
 | FW Conquests | 0 | 4 | 0 | 0 | 0 |
 | Live service | 0 | 1 | 0 | 0 | 0 |
@@ -217,20 +216,20 @@ Latest client wave: **11**, 135 of 136 passed (full).
 
 ## Tracking TQ
 
-TQ build **3739102 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
+TQ build **3857798 (V24.02)** · served **3720952 (V24.02)** · pinned **3720952 (V24.02)**.
 
 | build | tier | login lag (h) | build lag (h) |
 |---|---|--:|--:|
+| 3857798 | T3 | 0.2 | - |
 | 3739102 | T3 | 0.5 | - |
 | 3731714 | T1 | 0.3 | - |
 | 3720952 | T2 | 2.3 | 2.3 |
 | 3707965 | T2 | - | - |
-| 3670638 | T0 | 0.2 | 0.2 |
 
 Median build lag per tier: T0 0.2 h (1), T2 2.3 h (1).
 Pin drift: 0 builds served since the last re-pin.
 
-Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102.
+Times that are assumptions, not proved (see `note` in `docs/status/tq-builds.tsv`): 3670638, 3707965, 3720952, 3731714, 3739102, 3857798.
 
 ## Client regression waves
 
@@ -297,7 +296,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Combat</b>: 31 of 42 proved, 11 open</summary>
+<details><summary><b>Combat</b>: 31 of 43 proved, 12 open</summary>
 
 - [x] Turrets hit and miss by the client's formula: *client-proved*, fci_doc_0 W10
 - [x] A gun stops when its target is gone: *client-proved*, fci_engine_fix W10
@@ -317,6 +316,7 @@ Closed by default; each line says how much of the system is proved.
 - [x] CONCORD answers shooting the law: *client-proved*, fci_concord W10
 - [ ] Shooting a CONCORD ship in low sec is a criminal act (no CONCORD response there); free in null: *built-unproved*, concord.rs illegal_on_law / attack_on_law low-sec CONCORD-owned arm (crimewatchSvc.py:600-601 [V]); tests incl. a null-sec negative and yellow safety refused
 - [ ] Shooting a station or gate in low sec is a suspect act (no status charge [A], no CONCORD response); criminal in high sec, free in null: *built-unproved*, concord.rs law_verdict / attack_on_law low-sec AttackFacility arm, crimewatch.rs flag_suspect and attack_refusal suspect key (crimewatchSvc.py:603-606 [V], null gated at :382-383 [V]); tests shooting_a_station_or_gate_in_low_sec_makes_a_suspect, a_station_or_gate_is_criminal_in_high_sec_and_free_in_null_sec, a_faction_police_ship_in_low_sec_stays_free
+- [ ] A build 3857798 client's crimewatch lookup of another pilot's corporation, alliance and militia is answered (charMgr.GetCurrentOrganizationInfo): *built-unproved*, service/character.rs answers it with GetPublicInfo's KeyVal (the three keys crimewatch reads unguarded [V], T3.2 read of #319); test get_current_organization_info_answers_the_three_keys_crimewatch_reads
 - [x] Implants: *client-proved*, fci_implants W10
 - [x] Kill reports: *client-proved*, fci_c6b W10, fci_rel_fix W10, fci_review_fix W10
 - [x] Security status and the outlaw's dock refusal: *client-proved*, fci_secstatus W10
@@ -625,7 +625,7 @@ Closed by default; each line says how much of the system is proved.
 
 </details>
 
-<details><summary><b>Missions and exploration</b>: 37 of 46 proved, 9 open</summary>
+<details><summary><b>Missions and exploration</b>: 37 of 44 proved, 7 open</summary>
 
 - [x] Missions and which agents a standing opens: *client-proved*, fci_prog_pve W10, fci_prog_pve2 W10
 - [x] LP store: *client-proved*, fci_lpstore W10
@@ -671,8 +671,6 @@ Closed by default; each line says how much of the system is proved.
 - [x] Character energy gauge (Mobile Analysis Beacon tooltip): *client-proved*, service/live_misc.rs character_energy_state: characterEnergyMgr.GetMyEnergyState, a full CharacterEnergyState (unit tests); fci_char_certs; nothing spends energy yet; fci_char_certs green 11-07 (regress-1107s1)
 - [ ] Daily goals: the day's goals, progress from play, the completion bonus: *built-unproved*, daily_goals.rs (gateway arm, generation, kill/mine/jump/salvage/LP progress, the completion bonus); fci_daily_goals; Progressed/Completed/Redeemed notices nest the goal Identifier as a message (unit-tested against the descriptor); fci_daily_goals green 16/16 on 11-15: jump progress, completion, redeem and the bonus goal's progress; kill, mine, salvage and LP progress and the completion-bonus payout are not in the scenario
 - [x] Daily-goal ISK rewards granted by the daily-goals system (ref 174): *client-proved*, daily_goals.rs credit/redeem, econ_ledger REFS 174 and 175; fci_daily_goals (green 16/16 on 11-15)
-- [ ] AIR new-player experience run from the client's node graphs, off by default (--air-npe): a new character who keeps the tutorial at creation starts it in the scene-1.1 void pocket, and the server master graph, scene subgraphs, client graph messages, checkpoints, rewards (item, skill, SP, ISK), the 1.4 salvage site and the 2.1 mining site run: *built-unproved*, node_graph/{data,engine,value}.rs (the runtime, unit tests on invented graphs); air_npe.rs (module: bundle table, run slot, delta kind airnpe, tick stage, node_graph service, GM-only /airnpe, the --air-npe switch; tests incl. the_tutorial_is_off_unless_the_server_was_started_with_air_npe); tools/content_nodegraphs.py; SelectCharacterID reads the charID and skipTutorial keywords (loopback test); played by hand on V24.02 builds through scene 2.5 (19NOV2026), with the fixes since split into #297, #298, #304 to #309 in the tree; not in a scenario. Without --air-npe nothing changes for a player. Some scenes need the split PRs: the 1.2 lock and fire #297 and #298, the 2.1 ore lock #306, the 2.1 loot and dock notices #297; scene 2.5 runs only while the Act 2 storyline is the info panel's expanded mission [V client]; two pilots whose ids differ by a multiple of 1000 share a void pocket [A]
-- [ ] Career Program achievements: a career agent's turned-in missions count toward its NPE career achievement, reach milestones and pay their rewards through the gateway, off by default (--air-npe): *built-unproved*, achievements.rs (bundle achievements/agent-missions.tsv from tools/content_achievements.py, which reads only EVE_ACHIEVEMENTS_BIN or out/cdn/achievements; gateway arm, four notices, mission hook, all behind --air-npe); unit tests on invented definitions and missions; test_content_achievements.py (definitions 1.7.3 SET and 1.8.0 cumulative); seen by hand on 3707965 (19NOV2026): the first career milestone listed and paid, scene 2.5.01 went on. OPEN: with the 1.8.0 definitions a client draws the career group EMPTY, every subcategory too, with 62 rows served (measured 23NOV2026); the ISK and item rewards add currency to a closed economy, an owner decision; SP and title rewards are not paid
 
 </details>
 
