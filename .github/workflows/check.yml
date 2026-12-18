@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 120
     env:
       EVE_MIN_FREE_GB: "0"
-      EVE_MAX_JOBS: "2"   # the runner's CPUs; tools/dev.sh caps at the machine anyway
+      EVE_MAX_JOBS: "4"   # a public repo's ubuntu-24.04 runner has 4 CPUs; tools/dev.sh caps at the machine anyway
     steps:
       # actions/checkout v4.2.2 (SHA checked against the tag 2026-11-03)
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -31,13 +31,19 @@ jobs:
         run: tools/dev.sh cargo fmt --all -- --check
       - name: clippy
         run: tools/dev.sh cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The same tests the maintainer gate runs, in two steps: a PR merges natively, so this
+      # is its gate. With the whole workspace in one step at 2 threads, eve-bot's scenario
+      # binary took 46 of the 57-60 minutes (2026-12-18): its tests drive a live server in
+      # real time and mostly wait, so they run at 12 threads (all 268 passed in 9 minutes on
+      # 4 CPUs). EVE_DEV_TIMEOUT lifts tools/dev.sh's 3600 s kill; the job's limit is 120.
       - name: tests
-        # the same tests the maintainer gate runs: a PR merges natively, so this is its gate
-        # The 2-CPU runner takes 57-60 minutes here (2026-12-18), past tools/dev.sh's
-        # default 3600 s kill; 110 minutes stays under the job's 120.
         env:
           EVE_DEV_TIMEOUT: "6600"
-        run: tools/dev.sh cargo test --locked --workspace
+        run: tools/dev.sh cargo test --locked --workspace --exclude eve-bot
+      - name: bot scenario tests
+        env:
+          EVE_DEV_TIMEOUT: "6600"
+        run: tools/dev.sh cargo test --locked -p eve-bot -- --test-threads 12
       # `cargo test` runs above since 2026-11-24: the repo is public (Actions minutes are
       # free) and PRs merge natively, which replaces decision #111 (no tests here).
       - name: docs lint
